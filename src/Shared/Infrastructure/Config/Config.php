@@ -37,7 +37,21 @@ class Config {
         if (self::$env === null) {
             self::load(__DIR__ . '/../../../../.env');
         }
-        return self::$env[$key] ?? $_ENV[$key] ?? $default;
+
+        if (array_key_exists($key, self::$env)) {
+            return self::$env[$key];
+        }
+
+        if (array_key_exists($key, $_ENV)) {
+            return $_ENV[$key];
+        }
+
+        $envValue = getenv($key);
+        if ($envValue !== false) {
+            return $envValue;
+        }
+
+        return $_SERVER[$key] ?? $default;
     }
 
     public static function isDebug(): bool {

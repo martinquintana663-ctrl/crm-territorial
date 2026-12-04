@@ -29,6 +29,15 @@ class PDOConnection {
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
         ];
 
+        if (strtolower((string) Config::get('DB_SSL', 'false')) === 'true') {
+            $sslCa = (string) Config::get('DB_SSL_CA', '');
+            if ($sslCa !== '') {
+                $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+            } else {
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            }
+        }
+
         try {
             self::$pdo = new PDO($dsn, $user, $pass, $options);
             return self::$pdo;
