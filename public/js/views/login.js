@@ -18,8 +18,8 @@ export async function render(container) {
     }
 
     await Promise.all([
-        ensureStylesheet('components.css?v=3'),
-        ensureStylesheet('views.css?v=6')
+        ensureStylesheet('components.css?v=4'),
+        ensureStylesheet('views.css?v=7')
     ]);
 
     container.innerHTML = `
