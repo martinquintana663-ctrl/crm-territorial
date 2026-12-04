@@ -1,0 +1,277 @@
+/* DESIGN SYSTEM - CRM TERRITORIAL SaaS */
+
+:root {
+    /* Color Palette (HSL Tailored) */
+    --primary-h: 224;
+    --primary-s: 76%;
+    --primary-l: 58%;
+    --primary: hsl(var(--primary-h), var(--primary-s), var(--primary-l));
+    --primary-hover: hsl(var(--primary-h), var(--primary-s), calc(var(--primary-l) - 8%));
+    --primary-soft: hsla(var(--primary-h), var(--primary-s), var(--primary-l), 0.15);
+
+    --accent-h: 262;
+    --accent-s: 83%;
+    --accent-l: 58%;
+    --accent: hsl(var(--accent-h), var(--accent-s), var(--accent-l));
+    --accent-soft: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.15);
+
+    /* Backgrounds & Obsidian Surfaces */
+    --bg-dark: hsl(222, 47%, 9%);
+    --bg-surface: hsl(223, 47%, 14%);
+    --bg-card: hsl(224, 46%, 17%);
+    --border-color: hsla(224, 46%, 25%, 0.4);
+    --border-hover: hsla(224, 46%, 35%, 0.6);
+
+    /* Text colors */
+    --text-primary: hsl(210, 40%, 98%);
+    --text-secondary: hsl(215, 20%, 75%);
+    --text-muted: hsl(215, 16%, 50%);
+
+    /* Utility colors */
+    --success: hsl(142, 72%, 45%);
+    --success-soft: hsla(142, 72%, 45%, 0.15);
+    --warning: hsl(38, 92%, 50%);
+    --warning-soft: hsla(38, 92%, 50%, 0.15);
+    --danger: hsl(350, 89%, 60%);
+    --danger-soft: hsla(350, 89%, 60%, 0.15);
+    --info: hsl(196, 90%, 55%);
+
+    /* Blur & Glassmorphism Properties */
+    --glass-bg: rgba(13, 20, 38, 0.45);
+    --glass-border: rgba(255, 255, 255, 0.06);
+    --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-full: 9999px;
+
+    /* Transitions */
+    --transition-fast: 0.15s ease;
+    --transition-smooth: 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+    /* Glow effect colors */
+    --glow-primary: rgba(99, 102, 241, 0.15);
+    --glow-accent: rgba(168, 85, 247, 0.15);
+    --glow-success: rgba(34, 197, 94, 0.15);
+    --glow-warning: rgba(234, 179, 8, 0.15);
+    --glow-danger: rgba(239, 68, 68, 0.15);
+}
+
+:root[data-theme="light"] {
+    /* Backgrounds & Surfaces */
+    --bg-dark: hsl(220, 20%, 97%);
+    --bg-surface: hsl(0, 0%, 100%);
+    --bg-card: hsl(0, 0%, 100%);
+    --border-color: hsla(220, 20%, 85%, 1);
+    --border-hover: hsla(220, 20%, 75%, 1);
+
+    /* Text colors */
+    --text-primary: hsl(222, 47%, 15%);
+    --text-secondary: hsl(215, 20%, 35%);
+    --text-muted: hsl(215, 16%, 50%);
+
+    /* Blur & Glassmorphism Properties */
+    --glass-bg: rgba(255, 255, 255, 0.7);
+    --glass-border: rgba(0, 0, 0, 0.05);
+    --glass-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* CSS RESET & SCROLLBARS */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background-color: var(--bg-dark);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: hidden;
+    min-height: 100vh;
+    /* Soft premium grid background */
+    background-image: 
+        radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), 
+        radial-gradient(at 50% 0%, hsla(225,39%,30%,0.2) 0, transparent 50%),
+        radial-gradient(at 100% 0%, hsla(262,40%,25%,0.15) 0, transparent 40%);
+    background-attachment: fixed;
+    transition: background-color var(--transition-smooth), color var(--transition-smooth);
+}
+
+:root[data-theme="light"] body {
+    background-image: 
+        radial-gradient(at 0% 0%, hsla(220, 30%, 90%, 0.5) 0, transparent 50%), 
+        radial-gradient(at 50% 0%, hsla(240, 30%, 95%, 0.8) 0, transparent 50%),
+        radial-gradient(at 100% 0%, hsla(260, 30%, 92%, 0.6) 0, transparent 40%);
+}
+
+/* Heading Typography */
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+}
+
+/* Initial loader */
+.initial-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    width: 100%;
+}
+
+.loader-spinner {
+    width: 45px;
+    height: 45px;
+    border: 3px solid var(--primary-soft);
+    border-top: 3px solid var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.initial-loader p {
+    color: var(--text-secondary);
+    font-size: 16px;
+    font-family: 'Outfit', sans-serif;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: var(--bg-dark);
+}
+::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--border-hover);
+}
+
+/* PREMIUM UX ANIMATIONS & GLOBALS */
+.view-enter {
+    animation: view-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes view-fade-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes float-ambient {
+    0%, 100% {
+        transform: translate(0, 0) scale(1);
+    }
+    33% {
+        transform: translate(30px, -50px) scale(1.1);
+    }
+    66% {
+        transform: translate(-20px, 20px) scale(0.95);
+    }
+}
+
+@keyframes border-glow {
+    0%, 100% {
+        border-color: var(--border-color);
+    }
+    50% {
+        border-color: var(--primary);
+    }
+}
+
+@keyframes skeleton-shimmer {
+    0% {
+        background-position: -200% 0;
+    }
+    100% {
+        background-position: 200% 0;
+    }
+}
+
+/* Skeleton Loading Utilities */
+.skeleton {
+    background: linear-gradient(90deg, var(--bg-card) 25%, var(--border-color) 37%, var(--bg-card) 63%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.5s infinite linear;
+    border-radius: var(--radius-sm);
+    color: transparent !important;
+}
+
+/* Ripple effect container */
+.ripple-btn {
+    position: relative;
+    overflow: hidden;
+}
+
+/* Ambient dynamic background lighting */
+.ambient-glow {
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.08) 0%, rgba(168, 85, 247, 0.05) 50%, transparent 100%);
+    top: -300px;
+    right: -200px;
+    pointer-events: none;
+    z-index: 0;
+    animation: float-ambient 25s ease-in-out infinite alternate;
+}
+
+/* SweetAlert2 Premium Dark Theme Overrides */
+.swal2-popup {
+    background: var(--bg-card) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: var(--radius-md) !important;
+}
+
+.swal2-title {
+    color: var(--text-primary) !important;
+    font-family: 'Outfit', sans-serif !important;
+}
+
+.swal2-html-container {
+    color: var(--text-secondary) !important;
+}
+
+.swal2-validation-message {
+    background: var(--danger-soft) !important;
+    color: var(--danger) !important;
+    border: 1px solid rgba(239, 68, 68, 0.2) !important;
+}
+
+.swal2-input, .swal2-textarea, .swal2-select, .swal2-popup select, .swal2-popup option {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+.swal2-input:focus, .swal2-textarea:focus, .swal2-select:focus, .swal2-popup select:focus {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2) !important;
+}

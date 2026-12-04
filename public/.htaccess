@@ -1,0 +1,13 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Serve existing physical files directly (CSS, JS, media, etc.)
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # 2. Route REST API requests to index.php front controller
+    RewriteRule ^api/(.*)$ index.php [QSA,L]
+
+    # 3. Route all other client URLs to the dynamic frontend SPA index.html
+    RewriteRule ^ index.html [L]
+</IfModule>

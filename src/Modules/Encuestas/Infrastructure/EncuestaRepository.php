@@ -1,0 +1,532 @@
+<?php
+
+namespace App\Modules\Encuestas\Infrastructure;
+
+use App\Shared\Infrastructure\Database\BaseRepository;
+use App\Shared\Infrastructure\Security\TenantContext;
+use Exception;
+
+class EncuestaRepository extends BaseRepository {
+    protected string $table = 'encuestas';
+    protected bool $isTenantTable = true;
+
+    /**
+     * List all surveys under tenant context.
+     */
+    public function listarTodas(): array {
+        $tenantId = $this->enforceTenantContext();
+        $stmt = $this->db->prepare("
+            SELECT e.*, CONCAT(u.nombre, ' ', u.apellido) AS responsable_nombre
+            FROM encuestas e
+            INNER JOIN usuarios u ON e.usuario_id = u.id
+            WHERE e.organizacion_id = ?
+            ORDER BY e.created_at DESC
+        ");
+        $stmt->execute([$tenantId]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Create a new survey with questions and options in a transaction.
+     */
+    public function crear(array $data): int {
+        $tenantId = $this->enforceTenantContext();
+        $this->db->beginTransaction();
+
+        try {
+            $stmt = $this->db->prepare("
+                INSERT INTO encuestas (organizacion_id, titulo, descripcion, estado, fecha_inicio, fecha_fin, usuario_id, campana_id, anonima, limitar_respuestas, observaciones)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->execute([
+                $tenantId,
+                $data['titulo'],
+                $data['descripcion'] ?? null,
+                $data['estado'] ?? 'borrador',
+                !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
+                !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
+                $data['usuario_id'],
+                !empty($data['campana_id']) ? (int)$data['campana_id'] : null,
+                isset($data['anonima']) ? (int)$data['anonima'] : 1,
+                isset($data['limitar_respuestas']) ? (int)$data['limitar_respuestas'] : 1,
+                $data['observaciones'] ?? null
+            ]);
+            $encuestaId = (int)$this->db->lastInsertId();
+
+            if (!empty($data['preguntas'])) {
+                foreach ($data['preguntas'] as $idx => $p) {
+                    $stmtPreg = $this->db->prepare("
+                        INSERT INTO preguntas_encuesta (encuesta_id, tipo, pregunta, orden)
+                        VALUES (?, ?, ?, ?)
+                    ");
+                    $stmtPreg->execute([
+                        $encuestaId,
+                        $p['tipo'],
+                        $p['pregunta'],
+                        $idx
+                    ]);
+                    $pregId = (int)$this->db->lastInsertId();
+
+                    if (!empty($p['opciones']) && in_array($p['tipo'], ['unica', 'multiple', 'ranking'])) {
+                        foreach ($p['opciones'] as $oIdx => $optText) {
+                            if (is_array($optText)) {
+                                $optText = $optText['opcion'] ?? (string) json_encode($optText);
+                            }
+                            if (trim($optText) === '') continue;
+                            $stmtOpt = $this->db->prepare("
+                                INSERT INTO opciones_pregunta (pregunta_id, opcion, orden)
+                                VALUES (?, ?, ?)
+                            ");
+                            $stmtOpt->execute([
+                                $pregId,
+                                trim($optText),
+                                $oIdx
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            $this->db->commit();
+            return $encuestaId;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Get detail of a survey, including questions and options.
+     */
+    public function obtenerDetalle(int $id): ?array {
+        $tenantId = $this->enforceTenantContext();
+
+        $stmt = $this->db->prepare("SELECT * FROM encuestas WHERE id = ? AND organizacion_id = ?");
+        $stmt->execute([$id, $tenantId]);
+        $encuesta = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        if (!$encuesta) {
+            return null;
+        }
+
+        // Get questions
+        $stmtPreg = $this->db->prepare("SELECT * FROM preguntas_encuesta WHERE encuesta_id = ? ORDER BY orden ASC");
+        $stmtPreg->execute([$id]);
+        $preguntas = $stmtPreg->fetchAll(\PDO::FETCH_ASSOC);
+
+        foreach ($preguntas as &$preg) {
+            $stmtOpt = $this->db->prepare("SELECT * FROM opciones_pregunta WHERE pregunta_id = ? ORDER BY orden ASC");
+            $stmtOpt->execute([$preg['id']]);
+            $preg['opciones'] = $stmtOpt->fetchAll(\PDO::FETCH_ASSOC);
+        }
+
+        $encuesta['preguntas'] = $preguntas;
+        return $encuesta;
+    }
+
+    /**
+     * Get detail of a survey for public view (bypasses tenant enforce, but checks active status).
+     */
+    public function obtenerPublico(int $id): ?array {
+        $stmt = $this->db->prepare("SELECT * FROM encuestas WHERE id = ? AND estado = 'activa'");
+        $stmt->execute([$id]);
+        $encuesta = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        if (!$encuesta) {
+            return null;
+        }
+
+        $stmtPreg = $this->db->prepare("SELECT * FROM preguntas_encuesta WHERE encuesta_id = ? ORDER BY orden ASC");
+        $stmtPreg->execute([$id]);
+        $preguntas = $stmtPreg->fetchAll(\PDO::FETCH_ASSOC);
+
+        foreach ($preguntas as &$preg) {
+            $stmtOpt = $this->db->prepare("SELECT id, opcion, orden FROM opciones_pregunta WHERE pregunta_id = ? ORDER BY orden ASC");
+            $stmtOpt->execute([$preg['id']]);
+            $preg['opciones'] = $stmtOpt->fetchAll(\PDO::FETCH_ASSOC);
+        }
+
+        $encuesta['preguntas'] = $preguntas;
+        return $encuesta;
+    }
+
+    /**
+     * Delete a survey.
+     */
+    public function eliminar(int $id): bool {
+        $tenantId = $this->enforceTenantContext();
+        $stmt = $this->db->prepare("DELETE FROM encuestas WHERE id = ? AND organizacion_id = ?");
+        return $stmt->execute([$id, $tenantId]);
+    }
+
+    /**
+     * Update an existing survey.
+     */
+    public function actualizar(int $id, array $data): bool {
+        $tenantId = $this->enforceTenantContext();
+        $this->db->beginTransaction();
+
+        try {
+            $stmt = $this->db->prepare("
+                UPDATE encuestas 
+                SET titulo = ?, descripcion = ?, estado = ?, fecha_inicio = ?, fecha_fin = ?, campana_id = ?, anonima = ?, limitar_respuestas = ?, observaciones = ?, updated_at = NOW()
+                WHERE id = ? AND organizacion_id = ?
+            ");
+            $stmt->execute([
+                $data['titulo'],
+                $data['descripcion'] ?? null,
+                $data['estado'] ?? 'borrador',
+                !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
+                !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
+                !empty($data['campana_id']) ? (int)$data['campana_id'] : null,
+                isset($data['anonima']) ? (int)$data['anonima'] : 1,
+                isset($data['limitar_respuestas']) ? (int)$data['limitar_respuestas'] : 1,
+                $data['observaciones'] ?? null,
+                $id,
+                $tenantId
+            ]);
+
+            // Re-create questions and options to simplify delta updates
+            $stmtDelPreg = $this->db->prepare("DELETE FROM preguntas_encuesta WHERE encuesta_id = ?");
+            $stmtDelPreg->execute([$id]);
+
+            if (!empty($data['preguntas'])) {
+                foreach ($data['preguntas'] as $idx => $p) {
+                    $stmtPreg = $this->db->prepare("
+                        INSERT INTO preguntas_encuesta (encuesta_id, tipo, pregunta, orden)
+                        VALUES (?, ?, ?, ?)
+                    ");
+                    $stmtPreg->execute([
+                        $id,
+                        $p['tipo'],
+                        $p['pregunta'],
+                        $idx
+                    ]);
+                    $pregId = (int)$this->db->lastInsertId();
+
+                    if (!empty($p['opciones']) && in_array($p['tipo'], ['unica', 'multiple', 'ranking'])) {
+                        foreach ($p['opciones'] as $oIdx => $optText) {
+                            if (is_array($optText)) {
+                                $optText = $optText['opcion'] ?? (string) json_encode($optText);
+                            }
+                            if (trim($optText) === '') continue;
+                            $stmtOpt = $this->db->prepare("
+                                INSERT INTO opciones_pregunta (pregunta_id, opcion, orden)
+                                VALUES (?, ?, ?)
+                            ");
+                            $stmtOpt->execute([
+                                $pregId,
+                                trim($optText),
+                                $oIdx
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            $this->db->commit();
+            return true;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Submit a survey response (anonymous, identified, or crm-linked).
+     */
+    public function registrarRespuesta(int $encuestaId, array $pData, array $respuestas, ?int $encuestadorId = null, bool $offline = false): int {
+        // Find survey configurations
+        $stmtEnc = $this->db->prepare("SELECT organizacion_id, anonima, limitar_respuestas FROM encuestas WHERE id = ?");
+        $stmtEnc->execute([$encuestaId]);
+        $enc = $stmtEnc->fetch(\PDO::FETCH_ASSOC);
+
+        if (!$enc) {
+            throw new Exception("La encuesta especificada no existe.");
+        }
+
+        $orgId = (int)$enc['organizacion_id'];
+        $dni = !empty($pData['dni']) ? trim($pData['dni']) : null;
+        $telefono = !empty($pData['telefono']) ? trim($pData['telefono']) : null;
+        $nombre = !empty($pData['nombre']) ? trim($pData['nombre']) : null;
+        $email = !empty($pData['email']) ? trim($pData['email']) : null;
+
+        // Check response limits if configured
+        if ((int)$enc['limitar_respuestas'] === 1) {
+            if ($dni !== null) {
+                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND dni = ?");
+                $stmtCheck->execute([$encuestaId, $dni]);
+                if ((int)$stmtCheck->fetchColumn() > 0) {
+                    throw new Exception("Ya has respondido esta encuesta anteriormente (DNI registrado).");
+                }
+            }
+            if ($telefono !== null) {
+                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND telefono = ?");
+                $stmtCheck->execute([$encuestaId, $telefono]);
+                if ((int)$stmtCheck->fetchColumn() > 0) {
+                    throw new Exception("Ya has respondido esta encuesta anteriormente (Teléfono registrado).");
+                }
+            }
+        }
+
+        // Try to automatically link with a CRM citizen if not anonymous and DNI/phone matches
+        $personaId = null;
+        if ((int)$enc['anonima'] === 0) {
+            if ($dni !== null) {
+                $stmtFind = $this->db->prepare("SELECT id FROM personas WHERE dni = ? AND organizacion_id = ?");
+                $stmtFind->execute([$dni, $orgId]);
+                $personaId = $stmtFind->fetchColumn() ?: null;
+            }
+            if ($personaId === null && $telefono !== null) {
+                $stmtFind = $this->db->prepare("SELECT id FROM personas WHERE telefono = ? AND organizacion_id = ?");
+                $stmtFind->execute([$telefono, $orgId]);
+                $personaId = $stmtFind->fetchColumn() ?: null;
+            }
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $stmtResp = $this->db->prepare("
+                INSERT INTO respuestas_encuesta (encuesta_id, organizacion_id, persona_id, nombre, dni, telefono, email, latitud, longitud, encuestador_id, offline, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $stmtResp->execute([
+                $encuestaId,
+                $orgId,
+                $personaId,
+                $nombre,
+                $dni,
+                $telefono,
+                $email,
+                !empty($pData['latitud']) ? (float)$pData['latitud'] : null,
+                !empty($pData['longitud']) ? (float)$pData['longitud'] : null,
+                $encuestadorId,
+                $offline ? 1 : 0
+            ]);
+            $respId = (int)$this->db->lastInsertId();
+
+            foreach ($respuestas as $r) {
+                $pregId = (int)$r['pregunta_id'];
+                $opcId = !empty($r['opcion_id']) ? (int)$r['opcion_id'] : null;
+                $respText = isset($r['respuesta_texto']) ? trim($r['respuesta_texto']) : null;
+
+                // For multiple choice, it might submit options array
+                if (is_array($opcId)) {
+                    foreach ($opcId as $oId) {
+                        $stmtDet = $this->db->prepare("
+                            INSERT INTO respuestas_detalle (respuesta_id, pregunta_id, opcion_id, respuesta_texto)
+                            VALUES (?, ?, ?, ?)
+                        ");
+                        $stmtDet->execute([$respId, $pregId, $oId, null]);
+                    }
+                } else {
+                    $stmtDet = $this->db->prepare("
+                        INSERT INTO respuestas_detalle (respuesta_id, pregunta_id, opcion_id, respuesta_texto)
+                        VALUES (?, ?, ?, ?)
+                    ");
+                    $stmtDet->execute([$respId, $pregId, $opcId, $respText]);
+                }
+            }
+
+            $this->db->commit();
+            return $respId;
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Get aggregate statistics / results for a survey.
+     */
+    public function obtenerResultados(int $encuestaId): array {
+        $tenantId = $this->enforceTenantContext();
+
+        // Check survey exists
+        $stmtEnc = $this->db->prepare("SELECT id, titulo, descripcion, estado FROM encuestas WHERE id = ? AND organizacion_id = ?");
+        $stmtEnc->execute([$encuestaId, $tenantId]);
+        $enc = $stmtEnc->fetch(\PDO::FETCH_ASSOC);
+
+        if (!$enc) {
+            throw new Exception("Encuesta no encontrada.");
+        }
+
+        // Get total responses count
+        $stmtCount = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ?");
+        $stmtCount->execute([$encuestaId]);
+        $totalRespuestas = (int)$stmtCount->fetchColumn();
+
+        // Get all questions
+        $stmtPreg = $this->db->prepare("SELECT id, tipo, pregunta FROM preguntas_encuesta WHERE encuesta_id = ? ORDER BY orden ASC");
+        $stmtPreg->execute([$encuestaId]);
+        $preguntas = $stmtPreg->fetchAll(\PDO::FETCH_ASSOC);
+
+        $resultados = [];
+        foreach ($preguntas as $p) {
+            $pId = (int)$p['id'];
+            $tipo = $p['tipo'];
+            $resData = [
+                'pregunta_id' => $pId,
+                'pregunta' => $p['pregunta'],
+                'tipo' => $tipo,
+                'datos' => []
+            ];
+
+            if (in_array($tipo, ['unica', 'multiple', 'si_no', 'ranking'])) {
+                // Get options
+                $stmtOpt = $this->db->prepare("SELECT id, opcion FROM opciones_pregunta WHERE pregunta_id = ?");
+                $stmtOpt->execute([$pId]);
+                $options = $stmtOpt->fetchAll(\PDO::FETCH_ASSOC);
+
+                // For yes/no, if options don't exist in options table, handle it
+                if ($tipo === 'si_no' && empty($options)) {
+                    $options = [
+                        ['id' => 'si', 'opcion' => 'Sí'],
+                        ['id' => 'no', 'opcion' => 'No']
+                    ];
+                }
+
+                foreach ($options as $o) {
+                    $oId = $o['id'];
+                    $optText = $o['opcion'];
+
+                    if ($tipo === 'si_no') {
+                        $stmtCountOpc = $this->db->prepare("
+                            SELECT COUNT(*) FROM respuestas_detalle 
+                            WHERE pregunta_id = ? AND LOWER(respuesta_texto) = ?
+                        ");
+                        $stmtCountOpc->execute([$pId, strtolower($oId)]);
+                    } else {
+                        $stmtCountOpc = $this->db->prepare("
+                            SELECT COUNT(*) FROM respuestas_detalle 
+                            WHERE pregunta_id = ? AND opcion_id = ?
+                        ");
+                        $stmtCountOpc->execute([$pId, $oId]);
+                    }
+                    $cant = (int)$stmtCountOpc->fetchColumn();
+                    $resData['datos'][] = [
+                        'label' => $optText,
+                        'cantidad' => $cant,
+                        'porcentaje' => $totalRespuestas > 0 ? round(($cant / $totalRespuestas) * 100, 1) : 0
+                    ];
+                }
+            } elseif (in_array($tipo, ['escala', 'estrellas', 'nps'])) {
+                // Numeric values average
+                $stmtAvg = $this->db->prepare("
+                    SELECT AVG(CAST(respuesta_texto AS DECIMAL(10,2))) AS promedio,
+                           MIN(CAST(respuesta_texto AS DECIMAL(10,2))) AS minimo,
+                           MAX(CAST(respuesta_texto AS DECIMAL(10,2))) AS maximo
+                    FROM respuestas_detalle
+                    WHERE pregunta_id = ? AND respuesta_texto IS NOT NULL AND respuesta_texto <> ''
+                ");
+                $stmtAvg->execute([$pId]);
+                $stats = $stmtAvg->fetch(\PDO::FETCH_ASSOC);
+                
+                // Histogram data for scale
+                $stmtHist = $this->db->prepare("
+                    SELECT respuesta_texto AS valor, COUNT(*) AS cantidad
+                    FROM respuestas_detalle
+                    WHERE pregunta_id = ? AND respuesta_texto IS NOT NULL AND respuesta_texto <> ''
+                    GROUP BY respuesta_texto
+                    ORDER BY CAST(respuesta_texto AS DECIMAL(10,2)) ASC
+                ");
+                $stmtHist->execute([$pId]);
+                $histogram = $stmtHist->fetchAll(\PDO::FETCH_ASSOC);
+
+                $resData['datos'] = [
+                    'promedio' => $stats['promedio'] ? round((float)$stats['promedio'], 2) : 0,
+                    'minimo' => $stats['minimo'] ? (float)$stats['minimo'] : 0,
+                    'maximo' => $stats['maximo'] ? (float)$stats['maximo'] : 0,
+                    'distribucion' => $histogram
+                ];
+            } else {
+                // Free text (last 10 replies)
+                $stmtText = $this->db->prepare("
+                    SELECT rd.respuesta_texto, re.nombre, re.created_at
+                    FROM respuestas_detalle rd
+                    INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
+                    WHERE rd.pregunta_id = ? AND rd.respuesta_texto IS NOT NULL AND rd.respuesta_texto <> ''
+                    ORDER BY re.created_at DESC
+                    LIMIT 15
+                ");
+                $stmtText->execute([$pId]);
+                $resData['datos'] = $stmtText->fetchAll(\PDO::FETCH_ASSOC);
+            }
+
+            $resultados[] = $resData;
+        }
+
+        // Response demographics (Barrios comparison)
+        $stmtBarrios = $this->db->prepare("
+            SELECT d.barrio_id, b.nombre AS barrio_nombre, COUNT(r.id) AS cantidad
+            FROM respuestas_encuesta r
+            INNER JOIN personas p ON r.persona_id = p.id
+            INNER JOIN domicilios d ON d.persona_id = p.id
+            INNER JOIN barrios b ON d.barrio_id = b.id
+            WHERE r.encuesta_id = ?
+            GROUP BY d.barrio_id, b.nombre
+            ORDER BY cantidad DESC
+        ");
+        $stmtBarrios->execute([$encuestaId]);
+        $barriosDist = $stmtBarrios->fetchAll(\PDO::FETCH_ASSOC);
+
+        // Demographic by age & sex if linked
+        $stmtAges = $this->db->prepare("
+            SELECT 
+                SUM(CASE WHEN TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) < 18 THEN 1 ELSE 0 END) AS menor_18,
+                SUM(CASE WHEN TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) BETWEEN 18 AND 30 THEN 1 ELSE 0 END) AS de_18_30,
+                SUM(CASE WHEN TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) BETWEEN 31 AND 50 THEN 1 ELSE 0 END) AS de_31_50,
+                SUM(CASE WHEN TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) > 50 THEN 1 ELSE 0 END) AS mayor_50,
+                SUM(CASE WHEN p.sexo = 'M' THEN 1 ELSE 0 END) AS sexo_m,
+                SUM(CASE WHEN p.sexo = 'F' THEN 1 ELSE 0 END) AS sexo_f,
+                SUM(CASE WHEN p.sexo NOT IN ('M','F') THEN 1 ELSE 0 END) AS sexo_otro
+            FROM respuestas_encuesta r
+            INNER JOIN personas p ON r.persona_id = p.id
+            WHERE r.encuesta_id = ?
+        ");
+        $stmtAges->execute([$encuestaId]);
+        $demographics = $stmtAges->fetch(\PDO::FETCH_ASSOC);
+
+        return [
+            'encuesta' => $enc,
+            'total_respuestas' => $totalRespuestas,
+            'preguntas' => $resultados,
+            'distribucion_barrios' => $barriosDist,
+            'demografia' => $demographics
+        ];
+    }
+
+    /**
+     * List all external imported survey records.
+     */
+    public function listarImportadas(): array {
+        $tenantId = $this->enforceTenantContext();
+        $stmt = $this->db->prepare("
+            SELECT ei.*, e.titulo AS encuesta_titulo
+            FROM encuestas_importadas ei
+            LEFT JOIN encuestas e ON ei.encuesta_id = e.id
+            WHERE ei.organizacion_id = ?
+            ORDER BY ei.created_at DESC
+        ");
+        $stmt->execute([$tenantId]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Create an external imported survey record.
+     */
+    public function crearImportada(string $nombreArchivo, int $cantRespuestas, ?int $encuestaId = null): int {
+        $tenantId = $this->enforceTenantContext();
+        $stmt = $this->db->prepare("
+            INSERT INTO encuestas_importadas (organizacion_id, encuesta_id, nombre_archivo, cant_respuestas, created_at)
+            VALUES (?, ?, ?, ?, NOW())
+        ");
+        $stmt->execute([
+            $tenantId,
+            $encuestaId,
+            $nombreArchivo,
+            $cantRespuestas
+        ]);
+        return (int)$this->db->lastInsertId();
+    }
+}

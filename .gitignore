@@ -1,0 +1,31 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Composer dependencies
+/vendor/
+
+# PHPUnit cache & coverage
+.phpunit.result.cache
+/coverage/
+
+# Uploaded files & runtime storage
+/storage/uploads/
+*.log
+error_log
+
+# Node / frontend tooling (if used locally)
+node_modules/
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
