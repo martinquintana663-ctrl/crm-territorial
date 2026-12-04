@@ -281,9 +281,13 @@
 }
 
 .sidebar nav a:hover {
-    background: rgba(255, 255, 255, 0.04) !important;
+    background: rgba(148, 163, 184, 0.12) !important;
     color: var(--text-primary) !important;
     transform: translateX(4px);
+}
+
+:root[data-theme="light"] .sidebar nav a:hover {
+    background: rgba(15, 23, 42, 0.06) !important;
 }
 
 .sidebar nav a.active {
@@ -292,12 +296,33 @@
     border-color: var(--primary-soft) !important;
 }
 
-.sidebar nav a i {
+.sidebar.collapsed nav a::after {
+    display: none;
+}
+
+.sidebar.collapsed nav a:hover {
+    transform: none;
+    background: rgba(148, 163, 184, 0.16) !important;
+    color: var(--text-primary) !important;
+}
+
+:root[data-theme="light"] .sidebar.collapsed nav a:hover {
+    background: rgba(15, 23, 42, 0.08) !important;
+}
+
+.sidebar.collapsed nav a.active:hover {
+    background: var(--primary-soft) !important;
+    color: var(--primary) !important;
+}
+
+.sidebar nav a i,
+.sidebar nav a svg {
     transition: transform var(--transition-smooth);
 }
 
-.sidebar nav a:hover i {
-    transform: scale(1.12) rotate(3deg);
+.sidebar nav a:hover i,
+.sidebar nav a:hover svg {
+    transform: scale(1.08);
 }
 
 /* Custom Toggle Switch & Premium Perm Cards */
