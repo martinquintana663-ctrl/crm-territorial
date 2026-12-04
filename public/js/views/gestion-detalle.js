@@ -1,10 +1,8 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
+import { apiBase } from '../config.js';
 
 export async function render(root) {
-    const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-        ? '/crm_territorial/public/api' 
-        : '/api';
 
     const urlParams = new URLSearchParams(window.location.search);
     const id = urlParams.get('id');

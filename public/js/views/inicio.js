@@ -3,13 +3,7 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
-const basePath = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public' 
-    : '';
-
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
+import { basePath, apiBase } from '../config.js';
 
 export async function render(container) {
     const state = store.getState();

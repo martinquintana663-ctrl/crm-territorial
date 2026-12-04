@@ -2,6 +2,7 @@
 
 import { store } from './store.js';
 import { toast } from './components/toast.js';
+import { basePath, apiBase } from './config.js';
 
 const routes = {
     '/login': { view: 'login', title: 'Iniciar Sesión - CRM Territorial', requiresAuth: false },
@@ -22,15 +23,6 @@ const routes = {
     '/responder-encuesta': { view: 'responder-encuesta', title: 'Responder Encuesta - CRM Territorial', requiresAuth: false },
     '/superadmin': { view: 'superadmin', title: 'Superadministración - CRM Territorial', requiresAuth: true, superadminOnly: true }
 };
-
-// Calculate basePath dynamically based on current deployment
-const basePath = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public' 
-    : '';
-
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
 
 class Router {
     constructor() {
@@ -218,8 +210,8 @@ class Router {
             const href = link.getAttribute('href');
             // Support subfolder deployments under XAMPP and absolute links
             const pathMatch = href === `/${viewName}` || 
-                              href === `/crm_territorial/public/${viewName}` ||
-                              (viewName === 'inicio' && (href === '/' || href === '/inicio' || href === '/crm_territorial/public')) ||
+                              (basePath !== '' && href === `${basePath}/${viewName}`) ||
+                              (viewName === 'inicio' && (href === '/' || href === '/inicio' || (basePath !== '' && href === basePath))) ||
                               (viewName === 'superadmin' && href === '/superadmin');
             
             if (pathMatch) {

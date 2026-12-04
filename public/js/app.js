@@ -2,13 +2,9 @@
 
 import { store } from './store.js';
 import { router } from './router.js';
+import { apiBase } from './config.js';
 
 window.router = router;
-
-// Dynamically resolve API URL base
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {

@@ -182,8 +182,18 @@ if (false !== $pos = strpos($uri, '?')) {
 }
 $uri = rawurldecode($uri);
 
-// Handle local subfolder deployment (e.g. /crm_territorial/public/ or just /crm_territorial/)
-$basePaths = ['/crm_territorial/public', '/crm_territorial'];
+// Dynamically detect base path for subfolder, VirtualHost, or Docker/Render deployments
+$scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
+$basePaths = [];
+if ($scriptDir !== '') {
+    $basePaths[] = $scriptDir;
+    if (str_ends_with($scriptDir, '/public')) {
+        $parentDir = substr($scriptDir, 0, -strlen('/public'));
+        if ($parentDir !== '') {
+            $basePaths[] = $parentDir;
+        }
+    }
+}
 foreach ($basePaths as $base) {
     if (str_starts_with($uri, $base)) {
         $uri = substr($uri, strlen($base));

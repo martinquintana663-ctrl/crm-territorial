@@ -5,10 +5,7 @@ import { toast } from '../components/toast.js';
 import { Pagination } from '../components/pagination.js';
 import { ensureStylesheet } from '../components/styles.js';
 
-const basePath = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public' 
-    : '';
-const apiBase = `${basePath}/api`;
+import { basePath, apiBase } from '../config.js';
 
 function normalizeText(str) {
     if (!str) return '';

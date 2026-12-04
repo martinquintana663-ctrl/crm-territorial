@@ -5,10 +5,7 @@ import { toast } from '../components/toast.js';
 import { router } from '../router.js';
 import { ensureStylesheet } from '../components/styles.js';
 
-// Dynamically resolve API URL base
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
+import { apiBase } from '../config.js';
 
 export async function render(container) {
     // Force light mode exclusively on login without overwriting user's saved theme

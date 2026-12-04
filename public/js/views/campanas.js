@@ -3,9 +3,7 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
+import { apiBase } from '../config.js';
 
 let activeView = 'list'; // 'list' | 'dashboard' | 'editor'
 let currentTab = 'general'; // 'general' | 'objetivos' | 'equipos' | 'agenda' | 'segmentacion' | 'mapa' | 'ia_comparador'

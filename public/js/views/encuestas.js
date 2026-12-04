@@ -3,13 +3,7 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
-
-const basePath = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public' 
-    : '';
+import { basePath, apiBase } from '../config.js';
 
 let currentView = 'list'; // 'list' | 'editor' | 'stats' | 'offline' | 'import'
 let allSurveys = [];

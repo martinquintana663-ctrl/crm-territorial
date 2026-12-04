@@ -4,9 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 import { Pagination } from '../components/pagination.js';
 
-const apiBase = window.location.pathname.startsWith('/crm_territorial/public') 
-    ? '/crm_territorial/public/api' 
-    : '/api';
+import { apiBase } from '../config.js';
 
 export async function render(container) {
     const { user } = store.getState();
