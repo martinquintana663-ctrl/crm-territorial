@@ -22,19 +22,29 @@ class PDOConnection {
 
         $dsn = "mysql:host={$host};port={$port};dbname={$db};charset=utf8mb4";
 
+        $initCommandAttr = defined('Pdo\Mysql::ATTR_INIT_COMMAND')
+            ? \Pdo\Mysql::ATTR_INIT_COMMAND
+            : PDO::MYSQL_ATTR_INIT_COMMAND;
+
         $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
+            $initCommandAttr             => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
         ];
 
         if (strtolower((string) Config::get('DB_SSL', 'false')) === 'true') {
             $sslCa = (string) Config::get('DB_SSL_CA', '');
             if ($sslCa !== '') {
-                $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+                $sslCaAttr = defined('Pdo\Mysql::ATTR_SSL_CA')
+                    ? \Pdo\Mysql::ATTR_SSL_CA
+                    : PDO::MYSQL_ATTR_SSL_CA;
+                $options[$sslCaAttr] = $sslCa;
             } else {
-                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+                $sslVerifyAttr = defined('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+                    ? \Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT
+                    : PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT;
+                $options[$sslVerifyAttr] = false;
             }
         }
 
