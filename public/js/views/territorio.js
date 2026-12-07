@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -254,11 +255,11 @@ function renderEscuelasOnMap(list) {
             <div style="color: #ffffff; font-family: 'Inter', sans-serif; min-width: 200px; padding: 4px;">
                 <h4 style="margin: 0 0 6px 0; font-family: 'Outfit'; font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; display: flex; align-items: center; gap: 6px; color: #ffd700;">
                     <i data-lucide="school" style="width: 14px; height: 14px;"></i>
-                    ${s.nombre}
+                    ${escapeHtml(s.nombre)}
                 </h4>
                 <p style="margin: 0 0 4px 0; font-size: 12px; font-weight: 500;">Establecimiento Electoral</p>
-                <p style="margin: 0; font-size: 11px; color: var(--text-secondary);"><i data-lucide="map-pin" style="width: 10px; height: 10px; display:inline; vertical-align:middle; margin-right: 2px;"></i> ${s.direccion || 'Dirección sin registrar'}</p>
-                <p style="margin: 2px 0 0 0; font-size: 11px; color: var(--text-secondary);">${s.localidad}</p>
+                <p style="margin: 0; font-size: 11px; color: var(--text-secondary);"><i data-lucide="map-pin" style="width: 10px; height: 10px; display:inline; vertical-align:middle; margin-right: 2px;"></i> ${escapeHtml(s.direccion || 'Dirección sin registrar')}</p>
+                <p style="margin: 2px 0 0 0; font-size: 11px; color: var(--text-secondary);">${escapeHtml(s.localidad)}</p>
             </div>
         `;
 
@@ -354,8 +355,8 @@ function setupMapSearch() {
             const div = document.createElement('div');
             div.className = 'suggestion-item';
             div.innerHTML = `
-                <span>${p.apellido}, ${p.nombre}</span>
-                <span class="suggestion-sub">DNI: ${p.dni}</span>
+                <span>${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)}</span>
+                <span class="suggestion-sub">DNI: ${escapeHtml(p.dni)}</span>
             `;
             div.addEventListener('click', () => {
                 input.value = `${p.nombre} ${p.apellido}`;
@@ -510,22 +511,24 @@ function applyMapFilters() {
                 <div style="color: #ffffff; font-family: 'Inter', sans-serif; min-width: 230px;">
                     <h4 style="margin: 0 0 6px 0; font-family: 'Outfit'; font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; display: flex; align-items: center; gap: 6px;">
                         <i data-lucide="map-pin" style="width: 14px; height: 14px; color: ${markerColor};"></i>
-                        ${loc.calle} ${loc.numero || ''}
+                        ${escapeHtml(loc.calle)} ${escapeHtml(loc.numero || '')}
                     </h4>
-                    <p style="margin: 0 0 10px 0; font-size: 11px; color: var(--text-muted);">${loc.barrio} (${loc.localidad})</p>
+                    <p style="margin: 0 0 10px 0; font-size: 11px; color: var(--text-muted);">${escapeHtml(loc.barrio)} (${escapeHtml(loc.localidad)})</p>
                     <div style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; padding-right: 4px;">
             `;
 
             loc.personas.forEach(pers => {
                 const edad = pers.fecha_nacimiento ? `${calcularEdad(pers.fecha_nacimiento)} años` : 'Edad N/A';
                 const tel = pers.telefono || 'Sin teléfono';
-                const familiar = pers.nombre_familia ? `<span style="font-size: 10px; background: var(--primary-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; font-weight:600; display:inline-block; margin-top:2px;">Fam: ${pers.nombre_familia}</span>` : '';
+                const familiar = pers.nombre_familia ? `<span style="font-size: 10px; background: var(--primary-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; font-weight:600; display:inline-block; margin-top:2px;">Fam: ${escapeHtml(pers.nombre_familia)}</span>` : '';
+                const personaIdNum = Number(pers.id) || 0;
+                const totalGestionesNum = Number(pers.total_gestiones) || 0;
                 
                 let electoralInfoHtml = '';
                 if (pers.escuela_votacion || pers.mesa_votacion || pers.circuito_votacion) {
-                    const esc = pers.escuela_votacion || 'N/A';
-                    const mesa = pers.mesa_votacion || 'N/A';
-                    const circ = pers.circuito_votacion || 'N/A';
+                    const esc = escapeHtml(pers.escuela_votacion || 'N/A');
+                    const mesa = escapeHtml(pers.mesa_votacion || 'N/A');
+                    const circ = escapeHtml(pers.circuito_votacion || 'N/A');
                     electoralInfoHtml = `
                         <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 4px;">
                             <span style="font-weight: 500;">Escuela:</span> ${esc} | 
@@ -537,16 +540,16 @@ function applyMapFilters() {
 
                 popupHtml += `
                     <div style="border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 8px;">
-                        <div style="font-weight: 600; font-size: 13px; color: ${parseInt(pers.total_gestiones || 0) > 0 ? 'var(--primary-light)' : 'var(--accent-light)'};">${pers.apellido}, ${pers.nombre}</div>
+                        <div style="font-weight: 600; font-size: 13px; color: ${totalGestionesNum > 0 ? 'var(--primary-light)' : 'var(--accent-light)'};">${escapeHtml(pers.apellido)}, ${escapeHtml(pers.nombre)}</div>
                         <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">
-                            <span>DNI: ${pers.dni}</span> | <span>${edad}</span>
+                            <span>DNI: ${escapeHtml(pers.dni)}</span> | <span>${escapeHtml(edad)}</span>
                         </div>
-                        <div style="font-size: 11px; color: var(--text-secondary);">${tel}</div>
+                        <div style="font-size: 11px; color: var(--text-secondary);">${escapeHtml(tel)}</div>
                         ${familiar}
                         ${electoralInfoHtml}
                         <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 11px; color: var(--text-muted);">${pers.total_gestiones} gestiones</span>
-                            <a href="/personas" data-link onclick="window.pendingDetailPersonaId = ${pers.id};" class="btn btn-primary" style="padding: 4px 8px; font-size: 10px; cursor: pointer; border-radius: var(--radius-sm); text-decoration: none; display: inline-block;">
+                            <span style="font-size: 11px; color: var(--text-muted);">${totalGestionesNum} gestiones</span>
+                            <a href="/personas" data-link onclick="window.pendingDetailPersonaId = ${personaIdNum};" class="btn btn-primary" style="padding: 4px 8px; font-size: 10px; cursor: pointer; border-radius: var(--radius-sm); text-decoration: none; display: inline-block;">
                                 Ver Ficha
                             </a>
                         </div>

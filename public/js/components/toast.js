@@ -18,12 +18,13 @@ class ToastManager {
     show({ type = 'success', title, message, duration = 4000 }) {
         this.init();
 
+        const safeType = ['success', 'error', 'warning'].includes(type) ? type : 'success';
         const toast = document.createElement('div');
-        toast.className = `toast toast-${type}`;
+        toast.className = `toast toast-${safeType}`;
 
         // Select correct Lucide icon name
-        const iconName = type === 'success' ? 'check-circle' 
-                       : type === 'error' ? 'alert-triangle' 
+        const iconName = safeType === 'success' ? 'check-circle' 
+                       : safeType === 'error' ? 'alert-triangle' 
                        : 'alert-circle';
 
         toast.innerHTML = `
@@ -31,13 +32,16 @@ class ToastManager {
                 <i data-lucide="${iconName}"></i>
             </div>
             <div class="toast-content">
-                <div class="toast-title">${title}</div>
-                <div class="toast-message">${message}</div>
+                <div class="toast-title"></div>
+                <div class="toast-message"></div>
             </div>
             <button class="toast-close">
                 <i data-lucide="x" style="width: 14px; height: 14px;"></i>
             </button>
         `;
+
+        toast.querySelector('.toast-title').textContent = title ?? '';
+        toast.querySelector('.toast-message').textContent = message ?? '';
 
         this.container.appendChild(toast);
 

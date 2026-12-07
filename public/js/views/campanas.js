@@ -4,7 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
-import { escapeHtml } from '../utils/escape.js';
+import { escapeHtml, clampPercent } from '../utils/escape.js';
 
 let activeView = 'list'; // 'list' | 'dashboard' | 'editor'
 let currentTab = 'general'; // 'general' | 'objetivos' | 'equipos' | 'agenda' | 'segmentacion' | 'mapa' | 'ia_comparador'
@@ -129,7 +129,7 @@ async function loadCampanas() {
             allCampanas = json.data;
             renderCampanasTable(tbody, allCampanas);
         } else {
-            tbody.innerHTML = `<tr><td colspan="6" style="padding: 24px; text-align: center; color: var(--danger);">${json.error || 'No se pudieron cargar las campañas.'}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" style="padding: 24px; text-align: center; color: var(--danger);">${escapeHtml(json.error || 'No se pudieron cargar las campañas.')}</td></tr>`;
         }
     } catch (err) {
         console.error(err);
@@ -183,38 +183,41 @@ function renderCampanasTable(tbody, list) {
         tr.style.borderBottom = '1px solid var(--border-color)';
         tr.className = 'row-hover';
 
+        const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(c.color_id || '') ? c.color_id : '#6366f1';
+        const campanaIdNum = Number(c.id) || 0;
+
         tr.innerHTML = `
             <td style="padding: 16px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <div style="width: 12px; height: 12px; border-radius: 50%; background: ${c.color_id || '#6366f1'}; box-shadow: 0 0 6px ${c.color_id || '#6366f1'};"></div>
-                    <div style="font-weight: 600; font-size: 15px; color: var(--text-primary);">${c.nombre}</div>
+                    <div style="width: 12px; height: 12px; border-radius: 50%; background: ${safeColor}; box-shadow: 0 0 6px ${safeColor};"></div>
+                    <div style="font-weight: 600; font-size: 15px; color: var(--text-primary);">${escapeHtml(c.nombre)}</div>
                 </div>
                 <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px; max-width: 350px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 20px;">
-                    ${c.descripcion || 'Sin descripción.'}
+                    ${escapeHtml(c.descripcion || 'Sin descripción.')}
                 </div>
             </td>
             <td style="padding: 16px;">
                 <span style="background: ${estadoBg}; color: ${estadoColor}; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase;">
-                    ${estadoText}
+                    ${escapeHtml(estadoText)}
                 </span>
             </td>
-            <td style="padding: 16px; font-size: 12px; color: var(--text-secondary);">${vigenciaStr}</td>
+            <td style="padding: 16px; font-size: 12px; color: var(--text-secondary);">${escapeHtml(vigenciaStr)}</td>
             <td style="padding: 16px; font-size: 13px; color: var(--text-muted);">
                 <span style="display: flex; align-items: center; gap: 4px;">
                     <i data-lucide="activity" style="width: 14px; height: 14px;"></i>
-                    ${c.total_actividades} registradas
+                    ${escapeHtml(c.total_actividades)} registradas
                 </span>
             </td>
-            <td style="padding: 16px; color: var(--text-secondary); font-weight: 500;">${c.responsable_nombre || 'Sin responsable'}</td>
+            <td style="padding: 16px; color: var(--text-secondary); font-weight: 500;">${escapeHtml(c.responsable_nombre || 'Sin responsable')}</td>
             <td style="padding: 16px; text-align: center;">
                 <div style="display: flex; justify-content: center; gap: 8px;">
-                    <button class="btn btn-view btn-dashboard" data-id="${c.id}" style="padding: 6px 10px; font-size: 12px; background: rgba(99,102,241,0.1); color: var(--primary-light); border-color: rgba(99,102,241,0.2);" title="Ver Tablero de Campaña">
+                    <button class="btn btn-view btn-dashboard" data-id="${campanaIdNum}" style="padding: 6px 10px; font-size: 12px; background: rgba(99,102,241,0.1); color: var(--primary-light); border-color: rgba(99,102,241,0.2);" title="Ver Tablero de Campaña">
                         <i data-lucide="layout-dashboard" style="width: 14px; height: 14px; margin: 0;"></i>
                     </button>
-                    <button class="btn btn-view btn-edit" data-id="${c.id}" style="padding: 6px 10px; font-size: 12px;" title="Editar Campaña">
+                    <button class="btn btn-view btn-edit" data-id="${campanaIdNum}" style="padding: 6px 10px; font-size: 12px;" title="Editar Campaña">
                         <i data-lucide="edit-3" style="width: 14px; height: 14px; margin: 0;"></i>
                     </button>
-                    <button class="btn btn-view btn-delete" data-id="${c.id}" style="padding: 6px 10px; font-size: 12px; background: rgba(239,68,68,0.1); color: var(--danger); border-color: rgba(239,68,68,0.2);" title="Eliminar Campaña">
+                    <button class="btn btn-view btn-delete" data-id="${campanaIdNum}" style="padding: 6px 10px; font-size: 12px; background: rgba(239,68,68,0.1); color: var(--danger); border-color: rgba(239,68,68,0.2);" title="Eliminar Campaña">
                         <i data-lucide="trash-2" style="width: 14px; height: 14px; margin: 0;"></i>
                     </button>
                 </div>
@@ -302,7 +305,7 @@ async function renderDashboardView(container) {
             </button>
             <div style="flex-grow:1; text-align: left;">
                 <h1 style="font-size: 28px; font-family: 'Outfit'; font-weight: 700; margin-bottom: 2px;">
-                    Campaña: ${selectedCampana.nombre}
+                    Campaña: ${escapeHtml(selectedCampana.nombre)}
                 </h1>
                 <p style="color: var(--text-secondary);">Tablero general de control estratégico en tiempo real.</p>
             </div>
@@ -458,14 +461,14 @@ async function loadGeneralTab(container) {
                     <div class="kpi-icon"><i data-lucide="check-square"></i></div>
                     <div class="kpi-info">
                         <h4>Votos Comprometidos</h4>
-                        <div class="kpi-value">${confirmado}</div>
+                        <div class="kpi-value">${escapeHtml(confirmado)}</div>
                     </div>
                 </div>
                 <div class="kpi-card kpi-success">
                     <div class="kpi-icon"><i data-lucide="phone-call"></i></div>
                     <div class="kpi-info">
                         <h4>Total Contactos</h4>
-                        <div class="kpi-value">${metrics.total_contactos}</div>
+                        <div class="kpi-value">${escapeHtml(metrics.total_contactos)}</div>
                     </div>
                 </div>
                 <div class="kpi-card kpi-warning">
@@ -533,8 +536,8 @@ async function loadGeneralTab(container) {
                             ? '<p style="color:var(--text-muted); font-size:13px; text-align:center;">Sin reportes de campo de militantes.</p>'
                             : metrics.rendimiento_militantes.map(m => `
                                 <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:6px; font-size:13px;">
-                                    <strong style="color:var(--text-primary);">${m.nombre} ${m.apellido}</strong>
-                                    <span style="color:var(--success); font-weight:700;">${m.contactos_realizados} cargados</span>
+                                    <strong style="color:var(--text-primary);">${escapeHtml(m.nombre)} ${escapeHtml(m.apellido)}</strong>
+                                    <span style="color:var(--success); font-weight:700;">${escapeHtml(m.contactos_realizados)} cargados</span>
                                 </div>
                             `).join('')
                         }
@@ -551,15 +554,17 @@ async function loadGeneralTab(container) {
 }
 
 function renderProgressItem(label, val, total, color) {
-    const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+    const rawPct = total > 0 ? (val / total) * 100 : 0;
+    const pctLabel = Number.isFinite(rawPct) ? rawPct.toFixed(1) : '0.0';
+    const barWidth = clampPercent(rawPct);
     return `
         <div style="padding: 4px 0;">
             <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;">
-                <span style="font-weight:500;">${label}</span>
-                <span style="color:var(--text-primary); font-weight:600;">${val} (${pct}%)</span>
+                <span style="font-weight:500;">${escapeHtml(label)}</span>
+                <span style="color:var(--text-primary); font-weight:600;">${escapeHtml(val)} (${pctLabel}%)</span>
             </div>
             <div class="progress-bar-premium">
-                <div class="progress-bar-fill" style="width: ${pct}%; background: ${color};"></div>
+                <div class="progress-bar-fill" style="width: ${barWidth}%; background: ${color};"></div>
             </div>
         </div>
     `;
@@ -591,7 +596,8 @@ async function loadObjetivosTab(container) {
             cardsHtml = `
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; text-align:left;">
                     ${objs.map(o => {
-                        const pct = o.meta_numerica > 0 ? Math.min(100, Math.round((o.avance_numerico / o.meta_numerica) * 100)) : 0;
+                        const pct = o.meta_numerica > 0 ? clampPercent((o.avance_numerico / o.meta_numerica) * 100) : 0;
+                        const objIdNum = Number(o.id) || 0;
                         const statusColor = {
                             'pendiente': 'var(--text-muted)',
                             'en_progreso': 'var(--warning)',
@@ -602,32 +608,32 @@ async function loadObjetivosTab(container) {
                         return `
                             <div class="glass-card" style="padding:16px; display:flex; flex-direction:column; gap:12px; position: relative;">
                                 <div style="position: absolute; top: 12px; right: 12px; display: flex; gap: 4px;">
-                                    <button class="btn-icon" onclick="handleEditObjetivo(${o.id})" style="color: var(--text-secondary); background: none; border: none; cursor: pointer; padding: 4px;">
+                                    <button class="btn-icon" onclick="handleEditObjetivo(${objIdNum})" style="color: var(--text-secondary); background: none; border: none; cursor: pointer; padding: 4px;">
                                         <i data-lucide="edit-2" style="width:14px; height:14px;"></i>
                                     </button>
-                                    <button class="btn-icon" onclick="handleDeleteObjetivo(${o.id})" style="color: var(--danger); background: none; border: none; cursor: pointer; padding: 4px;">
+                                    <button class="btn-icon" onclick="handleDeleteObjetivo(${objIdNum})" style="color: var(--danger); background: none; border: none; cursor: pointer; padding: 4px;">
                                         <i data-lucide="trash-2" style="width:14px; height:14px;"></i>
                                     </button>
                                 </div>
                                 <div style="display:flex; justify-content:space-between; align-items:center; padding-right: 48px;">
                                     <span style="font-size:10px; font-weight:700; text-transform:uppercase; background:rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px;">
-                                        ${o.tipo}
+                                        ${escapeHtml(o.tipo)}
                                     </span>
                                     <span style="font-size:11px; font-weight:600; text-transform:uppercase; color:${statusColor};">
-                                        ● ${o.estado.replace('_', ' ')}
+                                        ● ${escapeHtml((o.estado || '').replace('_', ' '))}
                                     </span>
                                 </div>
-                                <h4 style="margin:0; font-family:'Outfit'; font-size:16px; font-weight:700; color:var(--text-primary);">${o.nombre}</h4>
+                                <h4 style="margin:0; font-family:'Outfit'; font-size:16px; font-weight:700; color:var(--text-primary);">${escapeHtml(o.nombre)}</h4>
                                 <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary); margin-top:8px;">
-                                    <span>Progreso: ${o.avance_numerico} / ${o.meta_numerica}</span>
+                                    <span>Progreso: ${escapeHtml(o.avance_numerico)} / ${escapeHtml(o.meta_numerica)}</span>
                                     <strong style="color:var(--primary-light);">${pct}%</strong>
                                 </div>
                                 <div class="progress-bar-premium" style="height:6px;">
                                     <div class="progress-bar-fill" style="width:${pct}%; background:var(--primary);"></div>
                                 </div>
                                 <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); border-top:1px solid rgba(255,255,255,0.03); padding-top:8px; margin-top:4px;">
-                                    <span>Vence: ${o.fecha_limite || 'Indefinido'}</span>
-                                    <span>R: ${o.responsable_nombre || 'Sin asignar'}</span>
+                                    <span>Vence: ${escapeHtml(o.fecha_limite || 'Indefinido')}</span>
+                                    <span>R: ${escapeHtml(o.responsable_nombre || 'Sin asignar')}</span>
                                 </div>
                             </div>
                         `;
@@ -717,7 +723,7 @@ async function renderObjetivoModal(obj) {
         if (uJson.success && uJson.data) {
             uJson.data.forEach(u => {
                 const selected = (obj && obj.responsable_id == u.id) ? 'selected' : '';
-                usersOptions += `<option value="${u.id}" ${selected}>${u.nombre} ${u.apellido}</option>`;
+                usersOptions += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.nombre)} ${escapeHtml(u.apellido)}</option>`;
             });
         }
     } catch (e) {
@@ -733,7 +739,7 @@ async function renderObjetivoModal(obj) {
             <div style="text-align:left; display:flex; flex-direction:column; gap:12px; margin-top:10px;">
                 <div class="form-group">
                     <label class="form-label">Nombre del Objetivo *</label>
-                    <input type="text" id="obj-nombre" class="form-input" value="${obj ? obj.nombre : ''}" placeholder="Ej. Conseguir 500 firmas">
+                    <input type="text" id="obj-nombre" class="form-input" value="${obj ? escapeHtml(obj.nombre) : ''}" placeholder="Ej. Conseguir 500 firmas">
                 </div>
                 <div style="display:flex; gap:12px;">
                     <div class="form-group" style="flex:1;">
@@ -757,17 +763,17 @@ async function renderObjetivoModal(obj) {
                 <div style="display:flex; gap:12px;">
                     <div class="form-group" style="flex:1;">
                         <label class="form-label">Meta Numérica</label>
-                        <input type="number" id="obj-meta" class="form-input" value="${obj ? obj.meta_numerica : '0'}" min="0">
+                        <input type="number" id="obj-meta" class="form-input" value="${obj ? escapeHtml(obj.meta_numerica) : '0'}" min="0">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <label class="form-label">Avance Actual</label>
-                        <input type="number" id="obj-avance" class="form-input" value="${obj ? obj.avance_numerico : '0'}" min="0">
+                        <input type="number" id="obj-avance" class="form-input" value="${obj ? escapeHtml(obj.avance_numerico) : '0'}" min="0">
                     </div>
                 </div>
                 <div style="display:flex; gap:12px;">
                     <div class="form-group" style="flex:1;">
                         <label class="form-label">Fecha Límite</label>
-                        <input type="date" id="obj-fecha" class="form-input" value="${obj && obj.fecha_limite ? obj.fecha_limite : ''}">
+                        <input type="date" id="obj-fecha" class="form-input" value="${obj && obj.fecha_limite ? escapeHtml(obj.fecha_limite) : ''}">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <label class="form-label">Responsable</label>
@@ -861,18 +867,18 @@ async function loadAgendaTab(container) {
                             <div style="position:absolute; left:-27px; top:16px; width:12px; height:12px; border-radius:50%; background:var(--primary); border:3px solid var(--bg-surface);"></div>
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                                 <span style="font-size:10px; font-weight:700; text-transform:uppercase; background:rgba(99,102,241,0.15); color:var(--primary-light); padding:2px 6px; border-radius:4px;">
-                                    ${a.tipo.replace('_', ' ')}
+                                    ${escapeHtml((a.tipo || '').replace('_', ' '))}
                                 </span>
                                 <span style="font-size:11px; color:var(--text-muted); font-family:'Outfit';">
                                     <i data-lucide="clock" style="width:10px; height:10px; display:inline; vertical-align:middle; margin-right:2px;"></i>
-                                    ${a.fecha} ${a.hora || ''}
+                                    ${escapeHtml(a.fecha)} ${escapeHtml(a.hora || '')}
                                 </span>
                             </div>
-                            <h4 style="margin:0; font-family:'Outfit'; font-size:15px; font-weight:600; color:var(--text-primary);">${a.lugar ? '@ ' + a.lugar : 'Acción Territorial'}</h4>
-                            <p style="margin:6px 0 0 0; font-size:13px; color:var(--text-secondary); line-height:1.5;">${a.descripcion || 'Sin descripción'}</p>
-                            ${a.resultado ? `<div style="margin-top:6px; font-size:11px; color:var(--success); font-style:italic;">Resultado: ${a.resultado}</div>` : ''}
+                            <h4 style="margin:0; font-family:'Outfit'; font-size:15px; font-weight:600; color:var(--text-primary);">${a.lugar ? '@ ' + escapeHtml(a.lugar) : 'Acción Territorial'}</h4>
+                            <p style="margin:6px 0 0 0; font-size:13px; color:var(--text-secondary); line-height:1.5;">${escapeHtml(a.descripcion || 'Sin descripción')}</p>
+                            ${a.resultado ? `<div style="margin-top:6px; font-size:11px; color:var(--success); font-style:italic;">Resultado: ${escapeHtml(a.resultado)}</div>` : ''}
                             <div style="margin-top:8px; font-size:10px; color:var(--text-muted); text-align:right;">
-                                Registrado por: ${a.responsable_nombre}
+                                Registrado por: ${escapeHtml(a.responsable_nombre)}
                             </div>
                         </div>
                     `).join('')}
@@ -924,25 +930,25 @@ async function loadContactosTab(container) {
                         <div style="position:relative; padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px; display:flex; justify-content:space-between; align-items:center;">
                             <div>
                                 <h4 style="margin:0 0 6px 0; font-family:'Outfit'; font-size:16px; font-weight:600; color:var(--text-primary);">
-                                    ${c.persona_nombre} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">(DNI: ${c.dni})</span>
+                                    ${escapeHtml(c.persona_nombre)} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">(DNI: ${escapeHtml(c.dni)})</span>
                                 </h4>
                                 <div style="display:flex; gap:12px; align-items:center; font-size:13px; color:var(--text-secondary); margin-bottom:8px;">
-                                    <span style="display:flex; align-items:center; gap:4px;"><i data-lucide="map" style="width:14px; height:14px; color:var(--primary);"></i> Circuito: <strong style="color:var(--text-primary);">${c.circuito_votacion || 'S/D'}</strong></span>
-                                    <span style="display:flex; align-items:center; gap:4px;"><i data-lucide="school" style="width:14px; height:14px; color:var(--primary);"></i> Escuela: <strong style="color:var(--text-primary);">${c.escuela_votacion || 'S/D'}</strong></span>
+                                    <span style="display:flex; align-items:center; gap:4px;"><i data-lucide="map" style="width:14px; height:14px; color:var(--primary);"></i> Circuito: <strong style="color:var(--text-primary);">${escapeHtml(c.circuito_votacion || 'S/D')}</strong></span>
+                                    <span style="display:flex; align-items:center; gap:4px;"><i data-lucide="school" style="width:14px; height:14px; color:var(--primary);"></i> Escuela: <strong style="color:var(--text-primary);">${escapeHtml(c.escuela_votacion || 'S/D')}</strong></span>
                                 </div>
                                 <div style="display:flex; gap:12px; align-items:center; font-size:13px; color:var(--text-secondary);">
-                                    <span><i data-lucide="calendar" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> ${c.created_at.substring(0, 10)}</span>
-                                    <span><i data-lucide="message-square" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> ${c.medio.replace('_', ' ')}</span>
-                                    <span><i data-lucide="user" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Puntero: ${c.responsable_nombre}</span>
+                                    <span><i data-lucide="calendar" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> ${escapeHtml((c.created_at || '').substring(0, 10))}</span>
+                                    <span><i data-lucide="message-square" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> ${escapeHtml((c.medio || '').replace('_', ' '))}</span>
+                                    <span><i data-lucide="user" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Puntero: ${escapeHtml(c.responsable_nombre)}</span>
                                 </div>
-                                ${c.observacion ? `<p style="margin:8px 0 0 0; font-size:13px; color:var(--text-muted); font-style:italic;">"${c.observacion}"</p>` : ''}
+                                ${c.observacion ? `<p style="margin:8px 0 0 0; font-size:13px; color:var(--text-muted); font-style:italic;">"${escapeHtml(c.observacion)}"</p>` : ''}
                             </div>
                             <div style="text-align:right;">
                                 <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Intención de Voto</div>
                                 <span style="font-size:14px; font-weight:600; padding:4px 10px; border-radius:4px; 
                                     background:${c.voto_comprometido === 'confirmado' ? 'rgba(16,185,129,0.15)' : c.voto_comprometido === 'opositor' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)'}; 
                                     color:${c.voto_comprometido === 'confirmado' ? 'var(--success)' : c.voto_comprometido === 'opositor' ? 'var(--danger)' : 'var(--warning)'};">
-                                    ${c.voto_comprometido}
+                                    ${escapeHtml(c.voto_comprometido)}
                                 </span>
                             </div>
                         </div>
@@ -1030,7 +1036,10 @@ async function loadSegmentacionTab(container) {
         const dBarrios = jsonB.data || [];
         const selectB = document.getElementById('seg-barrio');
         dBarrios.forEach(b => {
-            selectB.innerHTML += `<option value="${b.id}">${b.nombre}</option>`;
+            const opt = document.createElement('option');
+            opt.value = b.id;
+            opt.textContent = b.nombre;
+            selectB.appendChild(opt);
         });
     } catch (_) {}
 
@@ -1081,13 +1090,13 @@ async function loadSegmentacionTab(container) {
                 tr.style.borderBottom = '1px solid var(--border-color)';
                 tr.innerHTML = `
                     <td style="padding:10px 16px;">
-                        <strong style="color:var(--text-primary);">${p.apellido}, ${p.nombre}</strong>
-                        <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">DNI: ${p.dni || 'sin dni'}</div>
+                        <strong style="color:var(--text-primary);">${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)}</strong>
+                        <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">DNI: ${escapeHtml(p.dni || 'sin dni')}</div>
                     </td>
-                    <td style="padding:10px 16px;">${p.barrio_nombre || 'S/D'}</td>
-                    <td style="padding:10px 16px; font-weight:600; color: ${p.afinidad === 'Simpatizante' ? 'var(--success)' : p.afinidad === 'Indeciso' ? 'var(--warning)' : 'var(--danger)'};">${p.afinidad || 'Indeciso'}</td>
+                    <td style="padding:10px 16px;">${escapeHtml(p.barrio_nombre || 'S/D')}</td>
+                    <td style="padding:10px 16px; font-weight:600; color: ${p.afinidad === 'Simpatizante' ? 'var(--success)' : p.afinidad === 'Indeciso' ? 'var(--warning)' : 'var(--danger)'};">${escapeHtml(p.afinidad || 'Indeciso')}</td>
                     <td style="padding:10px 16px; text-align:center;">
-                        <button class="btn btn-view btn-log-quick-contact" data-id="${p.id}" data-name="${p.nombre} ${p.apellido}" style="padding:4px 8px; font-size:11px;">
+                        <button class="btn btn-view btn-log-quick-contact" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)}" style="padding:4px 8px; font-size:11px;">
                             Registrar Contacto
                         </button>
                     </td>
@@ -1124,7 +1133,7 @@ function handleQuickContactDialog(personaId, fullName) {
     if (!window.Swal) return;
 
     window.Swal.fire({
-        title: `Contactar a ${fullName}`,
+        titleText: `Contactar a ${fullName}`,
         background: 'var(--bg-card)',
         color: 'var(--text-primary)',
         html: `
@@ -1262,9 +1271,9 @@ async function loadMapaTab(container) {
 
                     circle.bindPopup(`
                         <div style="color:#111; font-family:'Inter'; font-size:12px; text-align:left;">
-                            <strong>${p.nombre} ${p.apellido}</strong><br>
-                            Barrio: ${p.barrio_nombre || 'S/D'}<br>
-                            Afinidad: <strong>${p.afinidad || 'Indeciso'}</strong>
+                            <strong>${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)}</strong><br>
+                            Barrio: ${escapeHtml(p.barrio_nombre || 'S/D')}<br>
+                            Afinidad: <strong>${escapeHtml(p.afinidad || 'Indeciso')}</strong>
                         </div>
                     `);
 
@@ -1339,7 +1348,7 @@ async function loadIAComparadorTab(container) {
                 <div style="padding:10px 14px; background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:6px; display:flex; justify-content:space-between; align-items:center; font-size:13px;">
                     <div>
                         <strong>Campaña Comparada:</strong>
-                        <div style="color:var(--text-secondary); font-size:11px; margin-top:2px;">${data.campana_comparada_titulo}</div>
+                        <div style="color:var(--text-secondary); font-size:11px; margin-top:2px;">${escapeHtml(data.campana_comparada_titulo)}</div>
                     </div>
                 </div>
 
@@ -1347,8 +1356,8 @@ async function loadIAComparadorTab(container) {
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span style="font-size:13px; color:var(--text-secondary);">Contactos Realizados</span>
                         <div style="text-align:right;">
-                            <strong style="font-size:14px; color:var(--text-primary);">${curC} vs ${prevC}</strong>
-                            <div style="font-size:11px; font-weight:700; color:${colorC}; margin-top:2px;">${signC}${diffC} contactos</div>
+                            <strong style="font-size:14px; color:var(--text-primary);">${escapeHtml(curC)} vs ${escapeHtml(prevC)}</strong>
+                            <div style="font-size:11px; font-weight:700; color:${colorC}; margin-top:2px;">${signC}${escapeHtml(diffC)} contactos</div>
                         </div>
                     </div>
                     <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.03); padding-top:10px;">
@@ -1513,7 +1522,7 @@ function handleRegisterContactModal() {
                         const p = matched[0];
                         foundPersonaId = p.id;
                         infoDiv.style.color = 'var(--success)';
-                        infoDiv.innerHTML = `<i data-lucide="check-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Encontrado: ${p.nombre} ${p.apellido}`;
+                        infoDiv.innerHTML = `<i data-lucide="check-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Encontrado: ${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)}`;
                     } else {
                         infoDiv.style.color = 'var(--danger)';
                         infoDiv.innerHTML = `<i data-lucide="x-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> DNI no encontrado en el padrón.`;
@@ -1662,6 +1671,7 @@ function handleRegisterActivityModal() {
 function renderEditorView(container) {
     const isEdit = !!selectedCampana;
     const titleText = isEdit ? `Editar Campaña: ${selectedCampana.nombre}` : 'Crear Nueva Campaña';
+    const safeColor = isEdit && /^#[0-9a-fA-F]{3,8}$/.test(selectedCampana.color_id || '') ? selectedCampana.color_id : '#6366f1';
 
     container.innerHTML = `
         <header style="display: flex; align-items: center; gap: 16px; margin-bottom: 24px;">
@@ -1669,7 +1679,7 @@ function renderEditorView(container) {
                 <i data-lucide="arrow-left" style="margin: 0;"></i>
             </button>
             <div style="text-align: left;">
-                <h1 style="font-size: 28px; font-family: 'Outfit'; font-weight: 700; margin-bottom: 2px;">${titleText}</h1>
+                <h1 style="font-size: 28px; font-family: 'Outfit'; font-weight: 700; margin-bottom: 2px;">${escapeHtml(titleText)}</h1>
                 <p style="color: var(--text-secondary);">Definí la planificación inicial, objetivos principales y colores de campaña.</p>
             </div>
         </header>
@@ -1683,12 +1693,12 @@ function renderEditorView(container) {
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
                     <div class="form-group" style="grid-column: span 2;">
                         <label class="form-label">Nombre de Campaña *</label>
-                        <input type="text" id="c-nombre" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" placeholder="Ej. Campaña Legislativa Octubre 2026" required value="${isEdit ? selectedCampana.nombre : ''}">
+                        <input type="text" id="c-nombre" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" placeholder="Ej. Campaña Legislativa Octubre 2026" required value="${isEdit ? escapeHtml(selectedCampana.nombre) : ''}">
                     </div>
 
                     <div class="form-group" style="grid-column: span 2;">
                         <label class="form-label">Descripción</label>
-                        <textarea id="c-descripcion" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); resize:vertical; min-height:80px;" placeholder="Resumen o lema de la campaña...">${isEdit ? selectedCampana.descripcion || '' : ''}</textarea>
+                        <textarea id="c-descripcion" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); resize:vertical; min-height:80px;" placeholder="Resumen o lema de la campaña...">${isEdit ? escapeHtml(selectedCampana.descripcion || '') : ''}</textarea>
                     </div>
 
                     <div class="form-group">
@@ -1704,22 +1714,22 @@ function renderEditorView(container) {
 
                     <div class="form-group">
                         <label class="form-label">Color Identificador</label>
-                        <input type="color" id="c-color" class="form-input" style="padding:4px 10px; background:var(--bg-surface); border:1px solid var(--border-color); height:40px; cursor:pointer;" value="${isEdit ? selectedCampana.color_id : '#6366f1'}">
+                        <input type="color" id="c-color" class="form-input" style="padding:4px 10px; background:var(--bg-surface); border:1px solid var(--border-color); height:40px; cursor:pointer;" value="${safeColor}">
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Fecha de Inicio</label>
-                        <input type="date" id="c-fecha-inicio" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" value="${isEdit ? selectedCampana.fecha_inicio || '' : ''}">
+                        <input type="date" id="c-fecha-inicio" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" value="${isEdit ? escapeHtml(selectedCampana.fecha_inicio || '') : ''}">
                     </div>
 
                     <div class="form-group">
                         <label class="form-label">Fecha de Cierre</label>
-                        <input type="date" id="c-fecha-fin" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" value="${isEdit ? selectedCampana.fecha_fin || '' : ''}">
+                        <input type="date" id="c-fecha-fin" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary);" value="${isEdit ? escapeHtml(selectedCampana.fecha_fin || '') : ''}">
                     </div>
 
                     <div class="form-group" style="grid-column: span 2;">
                         <label class="form-label">Observaciones y Notas</label>
-                        <textarea id="c-observaciones" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); resize:vertical; min-height:60px;" placeholder="Notas adicionales del comité de campaña...">${isEdit ? selectedCampana.observaciones || '' : ''}</textarea>
+                        <textarea id="c-observaciones" class="form-input" style="padding-left:14px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); resize:vertical; min-height:60px;" placeholder="Notas adicionales del comité de campaña...">${isEdit ? escapeHtml(selectedCampana.observaciones || '') : ''}</textarea>
                     </div>
                 </div>
             </div>

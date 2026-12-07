@@ -315,9 +315,10 @@ class ImportarPadronController {
         ");
 
         $stmtBarrioCenter = $db->prepare("
-            SELECT AVG(latitud) as lat, AVG(longitud) as lng
-            FROM domicilios
-            WHERE barrio_id = ? AND latitud IS NOT NULL AND longitud IS NOT NULL
+            SELECT AVG(d.latitud) as lat, AVG(d.longitud) as lng
+            FROM domicilios d
+            INNER JOIN personas p ON d.persona_id = p.id
+            WHERE p.organizacion_id = ? AND d.barrio_id = ? AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
         ");
 
         while (($row = fgetcsv($handle, 0, $separator)) !== false) {
@@ -486,7 +487,7 @@ class ImportarPadronController {
                             if (!$addressChanged && $hasExistingCoords && ($latInput === null || $lngInput === null)) {
                                 $coords = ['lat' => (float)$existingDom['latitud'], 'lng' => (float)$existingDom['longitud']];
                             } else {
-                                $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                                $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
                             }
 
                             $stmtUpdateDomicilio->execute([
@@ -499,7 +500,7 @@ class ImportarPadronController {
                                 (int)$existingDom['id']
                             ]);
                         } else {
-                            $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                            $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
                             $stmtInsertDomicilio->execute([
                                 $personaId,
                                 $calle,
@@ -532,7 +533,7 @@ class ImportarPadronController {
                     $personaId = (int)$db->lastInsertId();
 
                     if (!empty($calle) && $barrioId) {
-                        $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                        $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
                         $stmtInsertDomicilio->execute([
                             $personaId,
                             $calle,
@@ -646,6 +647,7 @@ class ImportarPadronController {
                           OR EXISTS (
                               SELECT 1 FROM padrones_importaciones pi
                               WHERE pi.id = p.ultimo_padron_id
+                                AND pi.organizacion_id = p.organizacion_id
                                 AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
                           )
                       )
@@ -680,8 +682,8 @@ class ImportarPadronController {
 
             $db->commit();
 
-            $stmtUpdated = $db->prepare("SELECT * FROM padrones_importaciones WHERE id = ? LIMIT 1");
-            $stmtUpdated->execute([$importacionId]);
+            $stmtUpdated = $db->prepare("SELECT * FROM padrones_importaciones WHERE id = ? AND organizacion_id = ? LIMIT 1");
+            $stmtUpdated->execute([$importacionId, $tenantId]);
             $finalBatch = $stmtUpdated->fetch();
 
             AuditLogger::log(
@@ -714,7 +716,7 @@ class ImportarPadronController {
             $stmt = $db->prepare("
                 SELECT pi.*, CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
                 FROM padrones_importaciones pi
-                LEFT JOIN usuarios u ON pi.usuario_id = u.id
+                LEFT JOIN usuarios u ON pi.usuario_id = u.id AND u.organizacion_id = pi.organizacion_id
                 WHERE pi.organizacion_id = ?
                 ORDER BY pi.id DESC
                 LIMIT 20
@@ -758,9 +760,9 @@ class ImportarPadronController {
                 $stmtReactivate = $db->prepare("
                     UPDATE escuelas_votacion
                     SET activa = 1, direccion = COALESCE(NULLIF(direccion, ''), ?)
-                    WHERE id = ?
+                    WHERE id = ? AND organizacion_id = ?
                 ");
-                $stmtReactivate->execute([$direccion ?: null, $schoolId]);
+                $stmtReactivate->execute([$direccion ?: null, $schoolId, $tenantId]);
             }
             return $schoolId;
         }
@@ -829,24 +831,24 @@ class ImportarPadronController {
         return null;
     }
 
-    private function resolveCoordinates($db, $stmtBarrioCenter, int $barrioId, ?float $latInput, ?float $lngInput, string $calle, string $localidad, bool $skipGeocoding = false): array {
+    private function resolveCoordinates($db, $stmtBarrioCenter, int $tenantId, int $barrioId, ?float $latInput, ?float $lngInput, string $calle, string $localidad, bool $skipGeocoding = false): array {
         if ($latInput !== null && $lngInput !== null) {
             return ['lat' => $latInput, 'lng' => $lngInput];
         }
 
         if (empty($calle)) {
-            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $barrioId, $localidad);
+            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
         }
 
         $cleanAddress = $this->cleanAddressForGeocoding($calle);
         if (empty($cleanAddress)) {
-            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $barrioId, $localidad);
+            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
         }
 
-        $cacheKey = strtolower($cleanAddress . '||' . $localidad);
+        $cacheKey = $tenantId . '||' . strtolower($cleanAddress . '||' . $localidad);
 
         if ($skipGeocoding) {
-            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $barrioId, $localidad);
+            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
         }
 
         if (isset(self::$inMemoryGeocodeCache[$cacheKey])) {
@@ -858,12 +860,13 @@ class ImportarPadronController {
         }
 
         $stmtFind = $db->prepare("
-            SELECT latitud, longitud
-            FROM domicilios
-            WHERE (calle = ? OR calle LIKE ?) AND localidad = ? AND latitud IS NOT NULL AND longitud IS NOT NULL
+            SELECT d.latitud, d.longitud
+            FROM domicilios d
+            INNER JOIN personas p ON d.persona_id = p.id
+            WHERE p.organizacion_id = ? AND (d.calle = ? OR d.calle LIKE ?) AND d.localidad = ? AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
             LIMIT 1
         ");
-        $stmtFind->execute([$calle, $cleanAddress . '%', $localidad]);
+        $stmtFind->execute([$tenantId, $calle, $cleanAddress . '%', $localidad]);
         $dbCoords = $stmtFind->fetch();
 
         if ($dbCoords) {
@@ -886,11 +889,11 @@ class ImportarPadronController {
             ];
         }
 
-        return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $barrioId, $localidad);
+        return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
     }
 
-    private function getFallbackCenterCoordinates($db, $stmtBarrioCenter, int $barrioId, string $localidad): array {
-        $stmtBarrioCenter->execute([$barrioId]);
+    private function getFallbackCenterCoordinates($db, $stmtBarrioCenter, int $tenantId, int $barrioId, string $localidad): array {
+        $stmtBarrioCenter->execute([$tenantId, $barrioId]);
         $center = $stmtBarrioCenter->fetch();
 
         if ($center && $center['lat'] !== null) {

@@ -1,6 +1,7 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(root) {
 
@@ -184,10 +185,10 @@ export async function render(root) {
             notasContainer.innerHTML = notas.map(n => `
                 <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px;">
                     <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">
-                        <strong style="color: var(--text-secondary);">${n.usuario_nombre}</strong>
-                        <span>${new Date(n.created_at).toLocaleString()}</span>
+                        <strong style="color: var(--text-secondary);">${escapeHtml(n.usuario_nombre)}</strong>
+                        <span>${escapeHtml(new Date(n.created_at).toLocaleString())}</span>
                     </div>
-                    <div style="font-size: 14px; color: var(--text-primary); white-space: pre-wrap;">${n.nota}</div>
+                    <div style="font-size: 14px; color: var(--text-primary); white-space: pre-wrap;">${escapeHtml(n.nota)}</div>
                 </div>
             `).join('');
         }
@@ -199,13 +200,15 @@ export async function render(root) {
         } else {
             archivosContainer.innerHTML = archivos.map(a => {
                 const isImage = a.tipo_mime && a.tipo_mime.startsWith('image/');
-                const url = `${apiBase}/social/archivos/${a.id}`;
+                const url = `${apiBase}/social/archivos/${encodeURIComponent(a.id)}`;
+                const safeUrl = escapeHtml(url);
+                const safeNombre = escapeHtml(a.nombre_original);
                 
                 let previewHtml = '';
                 if (isImage) {
                     previewHtml = `
                         <div style="width: 100%; height: 150px; border-radius: 6px; overflow: hidden; margin-bottom: 12px; border: 1px solid var(--border-color);">
-                            <img src="${url}" style="width: 100%; height: 100%; object-fit: cover; display: block;" alt="${a.nombre_original}">
+                            <img src="${safeUrl}" style="width: 100%; height: 100%; object-fit: cover; display: block;" alt="${safeNombre}">
                         </div>
                     `;
                 }
@@ -216,14 +219,14 @@ export async function render(root) {
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-primary); flex: 1; margin-right: 12px;">
                                 <i data-lucide="${isImage ? 'image' : 'file'}" style="width: 16px; height: 16px; vertical-align: -3px; color: var(--primary); margin-right: 4px;"></i>
-                                ${a.nombre_original}
+                                ${safeNombre}
                             </div>
-                            <a href="${url}" target="_blank" class="btn" style="background: rgba(255,255,255,0.05); padding: 6px 12px; font-size: 12px; border-radius: 4px; color: var(--text-secondary);" title="Abrir">
+                            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="btn" style="background: rgba(255,255,255,0.05); padding: 6px 12px; font-size: 12px; border-radius: 4px; color: var(--text-secondary);" title="Abrir">
                                 <i data-lucide="external-link" style="width: 14px; height: 14px;"></i> Abrir
                             </a>
                         </div>
                         <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
-                            ${(a.tamanio / 1024).toFixed(1)} KB • ${new Date(a.created_at).toLocaleString()}
+                            ${(Number(a.tamanio || 0) / 1024).toFixed(1)} KB • ${escapeHtml(new Date(a.created_at).toLocaleString())}
                         </div>
                     </div>
                 `;
@@ -354,7 +357,7 @@ export async function render(root) {
             html: `
                 <div style="text-align: left; margin-top: 10px;">
                     <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Podés editar este texto antes de imprimir si necesitás hacer un ajuste puntual. Esto no modificará la plantilla original.</p>
-                    <textarea id="texto-impresion" style="width: 100%; height: 200px; padding: 12px; font-family: sans-serif; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">${textoProcesado}</textarea>
+                    <textarea id="texto-impresion" style="width: 100%; height: 200px; padding: 12px; font-family: sans-serif; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 8px;">${escapeHtml(textoProcesado)}</textarea>
                 </div>
             `,
             showCancelButton: true,
@@ -367,41 +370,57 @@ export async function render(root) {
             }
         }).then((result) => {
             if (result.isConfirmed) {
-                const finalHtml = result.value;
+                const finalText = result.value ?? '';
                 const printWindow = window.open('', '_blank');
-                printWindow.document.write(`
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <title>Nota de Pedido - ${currentGestion.tipo_nombre}</title>
-                        <style>
-                            body { font-family: Arial, sans-serif; padding: 40px; color: #000; line-height: 1.6; }
-                            .header { text-align: center; margin-bottom: 40px; border-bottom: 2px solid #000; padding-bottom: 20px; }
-                            .content { white-space: pre-wrap; font-size: 16px; }
-                            .footer { margin-top: 80px; text-align: center; }
-                            .firma { border-top: 1px solid #000; width: 200px; margin: 0 auto; padding-top: 10px; }
-                            @media print {
-                                @page { margin: 2cm; }
-                                button { display: none; }
-                            }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="header">
-                            <h2>Nota de Pedido - ${currentGestion.tipo_nombre}</h2>
-                            <div style="color: #555; font-size: 14px;">Fecha: ${new Date().toLocaleDateString()}</div>
-                        </div>
-                        <div class="content">${finalHtml}</div>
-                        <div class="footer">
-                            <div class="firma">Firma Autorizada</div>
-                        </div>
-                        <script>
-                            window.onload = function() { window.print(); }
-                        </script>
-                    </body>
-                    </html>
-                `);
-                printWindow.document.close();
+                if (!printWindow) {
+                    toast.error('Error', 'No se pudo abrir la ventana de impresión. Verificá los popups bloqueados.');
+                    return;
+                }
+                const doc = printWindow.document;
+                doc.title = `Nota de Pedido - ${currentGestion.tipo_nombre || ''}`;
+
+                const style = doc.createElement('style');
+                style.textContent = `
+                    body { font-family: Arial, sans-serif; padding: 40px; color: #000; line-height: 1.6; }
+                    .header { text-align: center; margin-bottom: 40px; border-bottom: 2px solid #000; padding-bottom: 20px; }
+                    .content { white-space: pre-wrap; font-size: 16px; }
+                    .footer { margin-top: 80px; text-align: center; }
+                    .firma { border-top: 1px solid #000; width: 200px; margin: 0 auto; padding-top: 10px; }
+                    @media print {
+                        @page { margin: 2cm; }
+                        button { display: none; }
+                    }
+                `;
+                doc.head.appendChild(style);
+
+                const header = doc.createElement('div');
+                header.className = 'header';
+                const heading = doc.createElement('h2');
+                heading.textContent = `Nota de Pedido - ${currentGestion.tipo_nombre || ''}`;
+                const dateDiv = doc.createElement('div');
+                dateDiv.style.color = '#555';
+                dateDiv.style.fontSize = '14px';
+                dateDiv.textContent = `Fecha: ${new Date().toLocaleDateString()}`;
+                header.appendChild(heading);
+                header.appendChild(dateDiv);
+
+                const contentDiv = doc.createElement('div');
+                contentDiv.className = 'content';
+                contentDiv.textContent = finalText;
+
+                const footer = doc.createElement('div');
+                footer.className = 'footer';
+                const firma = doc.createElement('div');
+                firma.className = 'firma';
+                firma.textContent = 'Firma Autorizada';
+                footer.appendChild(firma);
+
+                doc.body.appendChild(header);
+                doc.body.appendChild(contentDiv);
+                doc.body.appendChild(footer);
+
+                printWindow.focus();
+                printWindow.print();
             }
         });
     }
@@ -418,7 +437,7 @@ export async function render(root) {
             if (data.success && data.data) {
                 const currentUser = store.getState().user;
                 const options = data.data.map(u => 
-                    `<option value="${u.id}" ${u.id === currentUser.id ? 'selected' : ''}>${u.nombre} ${u.apellido} (${u.rol_nombre})</option>`
+                    `<option value="${escapeHtml(u.id)}" ${u.id === currentUser.id ? 'selected' : ''}>${escapeHtml(u.nombre)} ${escapeHtml(u.apellido)} (${escapeHtml(u.rol_nombre)})</option>`
                 ).join('');
                 usuariosHtml = `
                     <div style="margin-top: 16px; text-align: left;">
@@ -434,7 +453,7 @@ export async function render(root) {
                     <div style="margin-top: 16px; text-align: left;">
                         <label style="display:block; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary);">Usuario Asignado</label>
                         <select id="agenda-usuario" class="form-input" style="width: 100%; padding: 10px;" disabled>
-                            <option value="${currentUser.id}" selected>${currentUser.nombre} ${currentUser.apellido}</option>
+                            <option value="${escapeHtml(currentUser.id)}" selected>${escapeHtml(currentUser.nombre)} ${escapeHtml(currentUser.apellido)}</option>
                         </select>
                     </div>
                 `;
@@ -445,7 +464,7 @@ export async function render(root) {
                 <div style="margin-top: 16px; text-align: left;">
                     <label style="display:block; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary);">Usuario Asignado</label>
                     <select id="agenda-usuario" class="form-input" style="width: 100%; padding: 10px;" disabled>
-                        <option value="${currentUser.id}" selected>${currentUser.nombre} ${currentUser.apellido}</option>
+                        <option value="${escapeHtml(currentUser.id)}" selected>${escapeHtml(currentUser.nombre)} ${escapeHtml(currentUser.apellido)}</option>
                     </select>
                 </div>
             `;
@@ -463,7 +482,7 @@ export async function render(root) {
                     <input type="datetime-local" id="agenda-fecha" class="form-input" style="width: 100%; padding: 10px; margin-bottom: 16px;">
                     
                     <label style="display:block; margin-bottom: 8px; font-size: 14px; color: var(--text-secondary);">Título del Evento</label>
-                    <input type="text" id="agenda-titulo" class="form-input" style="width: 100%; padding: 10px;" value="Reunión - ${currentGestion.persona_nombre} ${currentGestion.persona_apellido}">
+                    <input type="text" id="agenda-titulo" class="form-input" style="width: 100%; padding: 10px;" value="Reunión - ${escapeHtml(currentGestion.persona_nombre)} ${escapeHtml(currentGestion.persona_apellido)}">
                     
                     ${usuariosHtml}
                 </div>

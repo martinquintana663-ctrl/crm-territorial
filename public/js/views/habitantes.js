@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -349,15 +350,15 @@ async function loadHistorialPadrones() {
             const estadoColor = item.estado === 'completado' ? 'var(--primary)' : (item.estado === 'error' ? 'var(--danger)' : 'var(--warning)');
             return `
                 <tr style="border-bottom: 1px solid var(--border-color);">
-                    <td style="padding: 10px 12px; white-space: nowrap;">${fecha}</td>
-                    <td style="padding: 10px 12px;">${item.localidad}</td>
-                    <td style="padding: 10px 12px; color: var(--text-secondary);">${item.nombre_archivo}</td>
-                    <td style="padding: 10px 12px;">${modo}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--primary);">${item.importados}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--warning);">${item.actualizados}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--accent);">${item.domicilios_protegidos}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600;">${item.bajas}</td>
-                    <td style="padding: 10px 12px; text-align: center; color: ${estadoColor}; text-transform: uppercase; font-size: 11px; font-weight: 700;">${item.estado}</td>
+                    <td style="padding: 10px 12px; white-space: nowrap;">${escapeHtml(fecha)}</td>
+                    <td style="padding: 10px 12px;">${escapeHtml(item.localidad)}</td>
+                    <td style="padding: 10px 12px; color: var(--text-secondary);">${escapeHtml(item.nombre_archivo)}</td>
+                    <td style="padding: 10px 12px;">${escapeHtml(modo)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--primary);">${escapeHtml(item.importados)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--warning);">${escapeHtml(item.actualizados)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--accent);">${escapeHtml(item.domicilios_protegidos)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600;">${escapeHtml(item.bajas)}</td>
+                    <td style="padding: 10px 12px; text-align: center; color: ${estadoColor}; text-transform: uppercase; font-size: 11px; font-weight: 700;">${escapeHtml(item.estado)}</td>
                 </tr>
             `;
         }).join('');
@@ -499,7 +500,7 @@ async function handleFormSubmit(e) {
         logContainer.style.display = 'flex';
 
         if (totalErrors > 0 && allErrorDetails.length > 0) {
-            errorBox.innerHTML = '<strong>Detalle de errores detectados:</strong><br>' + allErrorDetails.slice(0, 50).join('<br>');
+            errorBox.innerHTML = '<strong>Detalle de errores detectados:</strong><br>' + allErrorDetails.slice(0, 50).map(escapeHtml).join('<br>');
             errorBox.style.display = 'block';
         }
 

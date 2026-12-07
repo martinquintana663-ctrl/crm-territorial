@@ -217,6 +217,11 @@ class SocialController {
                 ]
             ], 201);
 
+        } catch (\DomainException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
@@ -372,6 +377,11 @@ class SocialController {
             $db->commit();
             AuditLogger::log('modificacion', "Modificado ciudadano ID $id ($apellido, $nombre)");
             $this->sendJson(['success' => true, 'message' => 'Ficha de persona actualizada correctamente.']);
+        } catch (\DomainException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
@@ -655,11 +665,12 @@ class SocialController {
                 SELECT tg.nombre as tipo, COUNT(g.id) as cantidad
                 FROM tipos_gestion tg
                 LEFT JOIN gestiones g ON g.tipo_gestion_id = tg.id AND g.organizacion_id = ?
+                WHERE tg.organizacion_id IS NULL OR tg.organizacion_id = ?
                 GROUP BY tg.id, tg.nombre
                 HAVING cantidad > 0
                 ORDER BY cantidad DESC
             ");
-            $stmt->execute([$tenantId]);
+            $stmt->execute([$tenantId, $tenantId]);
             $tiposGestionesData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             // 5. Recent gestiones (last 5)
@@ -674,8 +685,8 @@ class SocialController {
                     g.descripcion,
                     g.fecha_gestion
                 FROM gestiones g
-                INNER JOIN personas p ON g.persona_id = p.id
-                INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id
+                INNER JOIN personas p ON g.persona_id = p.id AND p.organizacion_id = g.organizacion_id
+                INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
                 INNER JOIN estados_gestion eg ON g.estado_id = eg.id
                 WHERE g.organizacion_id = ?
                 ORDER BY g.fecha_gestion DESC
@@ -843,9 +854,9 @@ class SocialController {
             $stmt = $db->prepare("
                 UPDATE tipos_gestion 
                 SET nombre = ?, descripcion = ?, plantilla_nota_pedido = ? 
-                WHERE id = ?
+                WHERE id = ? AND organizacion_id = ?
             ");
-            $stmt->execute([$nombre, $descripcion ?: null, $plantilla ?: null, $id]);
+            $stmt->execute([$nombre, $descripcion ?: null, $plantilla ?: null, $id, $tenantId]);
 
             AuditLogger::log('modificacion', "Modificado tipo de asistencia ID $id (De: {$row['nombre']} -> A: $nombre)");
             $this->sendJson(['success' => true, 'message' => 'Tipo de asistencia actualizado correctamente.']);
@@ -877,15 +888,15 @@ class SocialController {
             }
 
             // Check usage
-            $stmt = $db->prepare("SELECT COUNT(*) FROM gestiones WHERE tipo_gestion_id = ?");
-            $stmt->execute([$id]);
+            $stmt = $db->prepare("SELECT COUNT(*) FROM gestiones WHERE tipo_gestion_id = ? AND organizacion_id = ?");
+            $stmt->execute([$id, $tenantId]);
             if ((int)$stmt->fetchColumn() > 0) {
                 $this->sendJson(['success' => false, 'error' => 'No se puede eliminar porque existen gestiones asociadas a este tipo de asistencia.'], 409);
                 return;
             }
 
-            $stmt = $db->prepare("DELETE FROM tipos_gestion WHERE id = ?");
-            $stmt->execute([$id]);
+            $stmt = $db->prepare("DELETE FROM tipos_gestion WHERE id = ? AND organizacion_id = ?");
+            $stmt->execute([$id, $tenantId]);
 
             AuditLogger::log('eliminacion', "Eliminado tipo de asistencia ID $id ({$row['nombre']})");
             $this->sendJson(['success' => true, 'message' => 'Tipo de asistencia eliminado correctamente.']);
@@ -1060,6 +1071,12 @@ class SocialController {
         $tenantId = TenantContext::getTenantId();
 
         try {
+            $persona = $this->personaRepository->findById($id);
+            if (!$persona) {
+                $this->sendJson(['success' => false, 'error' => 'La persona no existe o no tiene acceso.'], 404);
+                return;
+            }
+
             $db = PDOConnection::getConnection();
             
             // 1. Gestiones
@@ -1068,9 +1085,9 @@ class SocialController {
                        tg.nombre AS extra_tipo, eg.nombre AS extra_estado,
                        CONCAT(u.nombre, ' ', u.apellido) AS operator
                 FROM gestiones g
-                INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id
+                INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
                 INNER JOIN estados_gestion eg ON g.estado_id = eg.id
-                LEFT JOIN usuarios u ON g.usuario_id = u.id
+                LEFT JOIN usuarios u ON g.usuario_id = u.id AND u.organizacion_id = g.organizacion_id
                 WHERE g.persona_id = ? AND g.organizacion_id = ?
             ");
             $stmtGestiones->execute([$id, $tenantId]);
@@ -1082,7 +1099,7 @@ class SocialController {
                        NULL AS extra_tipo, NULL AS extra_estado,
                        CONCAT(u.nombre, ' ', u.apellido) AS operator
                 FROM notas_persona n
-                LEFT JOIN usuarios u ON n.usuario_id = u.id
+                LEFT JOIN usuarios u ON n.usuario_id = u.id AND u.organizacion_id = n.organizacion_id
                 WHERE n.persona_id = ? AND n.organizacion_id = ?
             ");
             $stmtNotas->execute([$id, $tenantId]);
@@ -1095,7 +1112,7 @@ class SocialController {
                        CONCAT(u.nombre, ' ', u.apellido) AS operator
                 FROM visitas v
                 LEFT JOIN tipos_visita tv ON v.tipo_visita_id = tv.id
-                LEFT JOIN usuarios u ON v.usuario_id = u.id
+                LEFT JOIN usuarios u ON v.usuario_id = u.id AND u.organizacion_id = v.organizacion_id
                 WHERE v.persona_id = ? AND v.organizacion_id = ?
             ");
             $stmtVisitas->execute([$id, $tenantId]);
@@ -1108,7 +1125,7 @@ class SocialController {
                        CONCAT(u.nombre, ' ', u.apellido) AS operator
                 FROM entregas_beneficios eb
                 INNER JOIN beneficios b ON eb.beneficio_id = b.id
-                LEFT JOIN usuarios u ON eb.usuario_id = u.id
+                LEFT JOIN usuarios u ON eb.usuario_id = u.id AND u.organizacion_id = eb.organizacion_id
                 WHERE eb.persona_id = ? AND eb.organizacion_id = ?
             ");
             $stmtEntregas->execute([$id, $tenantId]);
@@ -1140,6 +1157,12 @@ class SocialController {
         }
 
         try {
+            $persona = $this->personaRepository->findById($id);
+            if (!$persona) {
+                $this->sendJson(['success' => false, 'error' => 'La persona no existe o no tiene acceso.'], 404);
+                return;
+            }
+
             $db = PDOConnection::getConnection();
             $stmt = $db->prepare("
                 INSERT INTO notas_persona (organizacion_id, persona_id, usuario_id, nota, created_at)
@@ -1173,6 +1196,12 @@ class SocialController {
         }
 
         try {
+            $persona = $this->personaRepository->findById($id);
+            if (!$persona) {
+                $this->sendJson(['success' => false, 'error' => 'La persona no existe o no tiene acceso.'], 404);
+                return;
+            }
+
             $db = PDOConnection::getConnection();
             $stmt = $db->prepare("
                 INSERT INTO visitas (organizacion_id, persona_id, usuario_id, tipo_visita_id, observacion, resultado, latitud, longitud, fecha_visita)
@@ -1267,6 +1296,11 @@ class SocialController {
     public function subirArchivoGestion(int $id): void {
         $this->enforceAuth();
 
+        if (!$this->gestionRepository->belongsToTenant($id)) {
+            $this->sendJson(['success' => false, 'error' => 'La gestión seleccionada no existe o no pertenece a la organización.'], 404);
+            return;
+        }
+
         if (
             !isset($_FILES['archivo'])
             || !is_array($_FILES['archivo'])
@@ -1324,6 +1358,9 @@ class SocialController {
 
             AuditLogger::log('alta', "Subido archivo a gestión ID $id ({$validated['safeOriginalName']})");
             $this->sendJson(['success' => true, 'message' => 'Archivo subido correctamente.']);
+        } catch (\DomainException $e) {
+            @unlink($destPath);
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
             // Rollback physical file if DB fails
             @unlink($destPath);
