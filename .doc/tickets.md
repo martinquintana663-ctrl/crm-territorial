@@ -14,7 +14,7 @@
   - **Problema**: [database_seed.sql](file:///c:/xampp/htdocs/crm_territorial/database_seed.sql#L1) referencia `database_schemas.sql`, pero ese archivo no existe en el repo (las migraciones en `src/Shared/Infrastructure/Database/migrations/` arrancan en `02_rbac_schema.sql`). Sin el esquema base no se puede inicializar una base MySQL nueva en Hostinger.
   - **Fix**: Exportar la estructura `CREATE TABLE` base (sin datos reales) como `src/Shared/Infrastructure/Database/migrations/01_base_schema.sql` y documentar el orden de importación en phpMyAdmin / MySQL de Hostinger.
 
-- [ ] **HOST-02: Corregir la ruta de subida de archivos (`storage/uploads`) y permisos `0777`**
+- [x] **HOST-02: Corregir la ruta de subida de archivos (`storage/uploads`) y permisos `0777`**
   - **Problema**: [SocialController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1277-L1279) y [L1325](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1325) suben 5 niveles (`__DIR__ . '/../../../../../storage/uploads/'`), saliendo **fuera** de la raíz del proyecto (contradice [Dockerfile](file:///c:/xampp/htdocs/crm_territorial/Dockerfile#L31) y puede fallar por `open_basedir` en Hostinger) y crean carpetas con `0777`.
   - **Fix**: Centralizar `STORAGE_PATH` configurable (por defecto `dirname(__DIR__, 4) . '/storage/uploads'`), cambiar `mkdir` a `0750` y validar `realpath()` al descargar.
 

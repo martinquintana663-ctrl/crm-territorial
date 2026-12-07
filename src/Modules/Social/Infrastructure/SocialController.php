@@ -5,6 +5,7 @@ namespace App\Modules\Social\Infrastructure;
 use App\Modules\Social\Application\PadronHelper;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Storage\StoragePath;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Modules\Territory\Infrastructure\DomicilioRepository;
 use App\Modules\Territory\Infrastructure\BarrioRepository;
@@ -1272,16 +1273,19 @@ class SocialController {
 
         $file = $_FILES['archivo'];
         $tenantId = TenantContext::getTenantId();
-        
-        // Ensure upload directory exists
-        $uploadDir = __DIR__ . '/../../../../../storage/uploads/' . $tenantId . '/gestiones/';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
+
+        // Ensure upload directory exists with restrictive permissions (0750)
+        try {
+            $uploadDir = StoragePath::ensureSubdir($tenantId . '/gestiones');
+        } catch (\Throwable $e) {
+            error_log('[SocialController::subirArchivoGestion] Storage error: ' . $e->getMessage());
+            $this->sendJson(['success' => false, 'error' => 'No se pudo preparar el directorio de almacenamiento.'], 500);
+            return;
         }
 
         $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $safeName = md5(uniqid('', true)) . '.' . $extension;
-        $destPath = $uploadDir . $safeName;
+        $safeName = md5(uniqid('', true)) . ($extension !== '' ? '.' . $extension : '');
+        $destPath = $uploadDir . DIRECTORY_SEPARATOR . $safeName;
 
         if (!move_uploaded_file($file['tmp_name'], $destPath)) {
             $this->sendJson(['success' => false, 'error' => 'No se pudo guardar el archivo en el servidor.'], 500);
@@ -1322,8 +1326,9 @@ class SocialController {
                 return;
             }
 
-            $path = __DIR__ . '/../../../../../storage/uploads/' . $archivo['ruta_almacenamiento'];
-            if (!file_exists($path)) {
+            $tenantId = TenantContext::getTenantId();
+            $path = StoragePath::resolveExisting((string) ($archivo['ruta_almacenamiento'] ?? ''), null, $tenantId);
+            if ($path === null) {
                 header("HTTP/1.0 404 Not Found");
                 echo "El archivo físico ya no existe.";
                 return;
