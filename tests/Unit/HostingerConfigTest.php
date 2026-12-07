@@ -103,4 +103,38 @@ class HostingerConfigTest extends TestCase
         $this->assertStringNotContainsString($missingDir, $stdout);
         $this->assertIsString($stderr);
     }
+
+    public function test_dangerous_debug_scripts_are_removed_from_repo(): void
+    {
+        $removedPaths = [
+            'scratch',
+            'dump_respuestas.php',
+            'schema_objetivos.php',
+            'test_puntero.php',
+            'fix_escaping.js',
+            'fix_punteros.js',
+        ];
+
+        foreach ($removedPaths as $relPath) {
+            $this->assertFileDoesNotExist(
+                $this->projectRoot . DIRECTORY_SEPARATOR . $relPath,
+                "Dangerous/debug artifact must not exist: {$relPath}"
+            );
+        }
+    }
+
+    public function test_dockerignore_and_gitattributes_exclude_dev_and_secret_artifacts(): void
+    {
+        $dockerignore = file_get_contents($this->projectRoot . DIRECTORY_SEPARATOR . '.dockerignore');
+        $this->assertIsString($dockerignore);
+        foreach (['.env', 'vendor/', 'scratch/', 'tests/', '.doc/', '.agents/', '/database_seed.sql', 'storage/uploads/*', '!storage/uploads/.htaccess'] as $entry) {
+            $this->assertStringContainsString($entry, $dockerignore);
+        }
+
+        $gitattributes = file_get_contents($this->projectRoot . DIRECTORY_SEPARATOR . '.gitattributes');
+        $this->assertIsString($gitattributes);
+        foreach (['/scratch export-ignore', '/tests export-ignore', '/.doc export-ignore', '/.agents export-ignore', '/database_seed.sql export-ignore'] as $entry) {
+            $this->assertStringContainsString($entry, $gitattributes);
+        }
+    }
 }

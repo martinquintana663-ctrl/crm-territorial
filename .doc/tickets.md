@@ -25,7 +25,7 @@
     2. Agregar en `.htaccess` reglas explícitas `Options -Indexes`, bloqueo de dotfiles (`.env`, `.git`), `.sql`, `composer.*`, `scratch/`, `src/`, `vendor/`, más headers de seguridad (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `CSP`).
     3. Agregar `.htaccess` en `storage/uploads/` deshabilitando la ejecución de PHP (`php_flag engine off` / `RemoveHandler`).
 
-- [ ] **HOST-04: Eliminar scripts peligrosos de raíz y `scratch/` del deploy productivo**
+- [x] **HOST-04: Eliminar scripts peligrosos de raíz y `scratch/` del deploy productivo**
   - **Problema**: Existen scripts sin autenticación versionados en Git: [scratch/check_users.php](file:///c:/xampp/htdocs/crm_territorial/scratch/check_users.php) (imprime `password_hash`), [scratch/update_password.php](file:///c:/xampp/htdocs/crm_territorial/scratch/update_password.php) (resetea `admin@esperanza.org` a `admin123`), [scratch/run_migration.php](file:///c:/xampp/htdocs/crm_territorial/scratch/run_migration.php), [dump_respuestas.php](file:///c:/xampp/htdocs/crm_territorial/dump_respuestas.php), [schema_objetivos.php](file:///c:/xampp/htdocs/crm_territorial/schema_objetivos.php) y [test_puntero.php](file:///c:/xampp/htdocs/crm_territorial/test_puntero.php).
   - **Fix**: Eliminar los scripts rotos/inseguros del repo (o exigir `PHP_SAPI === 'cli'` y excluir `scratch/`, `tests/`, `.doc/`, `.agents/`, `database_seed.sql` del paquete de subida y crear `.dockerignore`).
 
