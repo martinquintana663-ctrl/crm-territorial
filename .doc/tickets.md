@@ -18,7 +18,7 @@
   - **Problema**: [SocialController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1277-L1279) y [L1325](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1325) suben 5 niveles (`__DIR__ . '/../../../../../storage/uploads/'`), saliendo **fuera** de la raíz del proyecto (contradice [Dockerfile](file:///c:/xampp/htdocs/crm_territorial/Dockerfile#L31) y puede fallar por `open_basedir` en Hostinger) y crean carpetas con `0777`.
   - **Fix**: Centralizar `STORAGE_PATH` configurable (por defecto `dirname(__DIR__, 4) . '/storage/uploads'`), cambiar `mkdir` a `0750` y validar `realpath()` al descargar.
 
-- [ ] **HOST-03: Preparar arquitectura segura para `public_html` en Hostinger y endurecer `.htaccess`**
+- [x] **HOST-03: Preparar arquitectura segura para `public_html` en Hostinger y endurecer `.htaccess`**
   - **Problema**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L3-L9) y [Config.php](file:///c:/xampp/htdocs/crm_territorial/src/Shared/Infrastructure/Config/Config.php#L38) tienen rutas relativas fijas (`../vendor`, `../.env`). Además, [.htaccess](file:///c:/xampp/htdocs/crm_territorial/.htaccess#L1-L5) y [public/.htaccess](file:///c:/xampp/htdocs/crm_territorial/public/.htaccess#L1-L13) no tienen reglas explícitas de bloqueo para `.env`, `.git`, `.sql`, `src/`, `vendor/`, `scratch/` ni `Options -Indexes`.
   - **Fix**:
     1. Hacer configurable `APP_BASE_PATH` en `public/index.php` para poder subir `src/`, `vendor/`, `storage/` y `.env` **un nivel arriba** de `public_html/` (ej. `domains/<tu-dominio>/crm_app/`) y dejar en `public_html/` solo el contenido de `public/`.
