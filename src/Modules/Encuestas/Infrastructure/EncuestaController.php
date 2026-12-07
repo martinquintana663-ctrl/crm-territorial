@@ -30,6 +30,8 @@ class EncuestaController {
         try {
             $encuestas = $this->repository->listarTodas();
             $this->sendJson(['success' => true, 'data' => $encuestas]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -56,6 +58,8 @@ class EncuestaController {
             $id = $this->repository->crear($data);
             AuditLogger::log('alta', "Creada encuesta ID $id: {$data['titulo']}");
             $this->sendJson(['success' => true, 'data' => ['id' => $id]]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -70,6 +74,8 @@ class EncuestaController {
                 return;
             }
             $this->sendJson(['success' => true, 'data' => $encuesta]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -97,6 +103,8 @@ class EncuestaController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar la encuesta.'], 500);
             }
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -112,6 +120,8 @@ class EncuestaController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo eliminar la encuesta o no existe.'], 404);
             }
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -125,6 +135,8 @@ class EncuestaController {
                 return;
             }
             $this->sendJson(['success' => true, 'data' => $encuesta]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -160,6 +172,8 @@ class EncuestaController {
                 'message' => 'Encuesta enviada con éxito.',
                 'data' => ['respuesta_id' => $respId]
             ]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -170,6 +184,8 @@ class EncuestaController {
         try {
             $stats = $this->repository->obtenerResultados($id);
             $this->sendJson(['success' => true, 'data' => $stats]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -180,6 +196,8 @@ class EncuestaController {
         try {
             $list = $this->repository->listarImportadas();
             $this->sendJson(['success' => true, 'data' => $list]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -399,6 +417,8 @@ class EncuestaController {
             ];
 
             $this->sendJson(['success' => true, 'analysis' => $simulatedAnalysis]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
