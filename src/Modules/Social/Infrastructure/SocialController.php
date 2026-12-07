@@ -5,6 +5,7 @@ namespace App\Modules\Social\Infrastructure;
 use App\Modules\Social\Application\PadronHelper;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Storage\StoragePath;
 use App\Shared\Infrastructure\Storage\UploadSecurity;
 use App\Shared\Infrastructure\Database\PDOConnection;
@@ -47,7 +48,7 @@ class SocialController {
             $personas = $this->personaRepository->listSimple();
             $this->sendJson(['success' => true, 'data' => $personas]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -71,7 +72,7 @@ class SocialController {
             $personas = $this->personaRepository->listAll($filters);
             $this->sendJson(['success' => true, 'data' => $personas]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -108,7 +109,7 @@ class SocialController {
                 ]
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -155,6 +156,11 @@ class SocialController {
             return;
         }
 
+        if ($hasDomicilio && ($barrioId <= 0 || empty($localidad))) {
+            $this->sendJson(['success' => false, 'error' => 'Si completa la dirección, el barrio y la localidad son obligatorios.'], 400);
+            return;
+        }
+
         $tenantId = TenantContext::getTenantId();
 
         // Check if DNI is unique within the organization
@@ -185,10 +191,6 @@ class SocialController {
 
             $domicilioId = null;
             if ($hasDomicilio) {
-                if ($barrioId <= 0 || empty($localidad)) {
-                    throw new Exception("Si completa la dirección, el barrio y la localidad son obligatorios.");
-                }
-
                 $domicilioId = $this->domicilioRepository->create([
                     'persona_id' => $personaId,
                     'calle' => $calle,
@@ -226,7 +228,7 @@ class SocialController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -386,7 +388,7 @@ class SocialController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -423,7 +425,7 @@ class SocialController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -453,7 +455,7 @@ class SocialController {
                 ]
             ], 201);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -476,8 +478,10 @@ class SocialController {
             AuditLogger::log('alta', "Asociado miembro ID $personaId a familia ID $id como $parentesco");
 
             $this->sendJson(['success' => true, 'message' => 'Miembro agregado exitosamente al grupo familiar.']);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -492,8 +496,10 @@ class SocialController {
             AuditLogger::log('eliminacion', "Removido miembro ID $personaId de familia ID $id");
 
             $this->sendJson(['success' => true, 'message' => 'Miembro removido correctamente del grupo familiar.']);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -506,7 +512,7 @@ class SocialController {
             $gestiones = $this->gestionRepository->listarPorPersona($personaId);
             $this->sendJson(['success' => true, 'data' => $gestiones]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -532,8 +538,12 @@ class SocialController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo guardar la gestión.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -547,7 +557,7 @@ class SocialController {
             $gestiones = $this->gestionRepository->listarTodas();
             $this->sendJson(['success' => true, 'data' => $gestiones]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -572,8 +582,12 @@ class SocialController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar el estado de la gestión.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -716,7 +730,7 @@ class SocialController {
                 ]
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -741,7 +755,7 @@ class SocialController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -762,7 +776,7 @@ class SocialController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -804,7 +818,7 @@ class SocialController {
             AuditLogger::log('alta', "Creado tipo de asistencia ID $id ($nombre)");
             $this->sendJson(['success' => true, 'message' => 'Tipo de asistencia creado correctamente.', 'data' => ['id' => $id]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -861,7 +875,7 @@ class SocialController {
             AuditLogger::log('modificacion', "Modificado tipo de asistencia ID $id (De: {$row['nombre']} -> A: $nombre)");
             $this->sendJson(['success' => true, 'message' => 'Tipo de asistencia actualizado correctamente.']);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -901,7 +915,7 @@ class SocialController {
             AuditLogger::log('eliminacion', "Eliminado tipo de asistencia ID $id ({$row['nombre']})");
             $this->sendJson(['success' => true, 'message' => 'Tipo de asistencia eliminado correctamente.']);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -915,7 +929,7 @@ class SocialController {
             $punteros = $this->personaRepository->listPunteros();
             $this->sendJson(['success' => true, 'data' => $punteros]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -943,7 +957,7 @@ class SocialController {
             $votantes = $this->personaRepository->listAll(['puntero_id' => $punteroId]);
             $this->sendJson(['success' => true, 'data' => $votantes]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -993,7 +1007,7 @@ class SocialController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1059,7 +1073,7 @@ class SocialController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1139,7 +1153,7 @@ class SocialController {
 
             $this->sendJson(['success' => true, 'data' => $timeline]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1173,7 +1187,7 @@ class SocialController {
             AuditLogger::log('alta', "Creada nota para ciudadano ID $id");
             $this->sendJson(['success' => true, 'message' => 'Nota agregada correctamente.']);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1212,7 +1226,7 @@ class SocialController {
             AuditLogger::log('alta', "Registrada visita para ciudadano ID $id");
             $this->sendJson(['success' => true, 'message' => 'Visita registrada correctamente.']);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1229,7 +1243,7 @@ class SocialController {
             $stmt->execute([$tenantId]);
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll(\PDO::FETCH_ASSOC)]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1245,7 +1259,7 @@ class SocialController {
             $stmt->execute([$tenantId]);
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll(\PDO::FETCH_COLUMN)]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1263,8 +1277,10 @@ class SocialController {
         try {
             $data = $this->gestionRepository->obtenerDetalle($id);
             $this->sendJson(['success' => true, 'data' => $data]);
-        } catch (\Throwable $e) {
+        } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1285,8 +1301,10 @@ class SocialController {
             $this->gestionRepository->crearNota($id, $userId, $nota);
             AuditLogger::log('alta', "Agregada nota a gestión ID $id");
             $this->sendJson(['success' => true, 'message' => 'Nota agregada correctamente.']);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1364,7 +1382,7 @@ class SocialController {
         } catch (\Throwable $e) {
             // Rollback physical file if DB fails
             @unlink($destPath);
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
     }
 
@@ -1407,7 +1425,7 @@ class SocialController {
             readfile($path);
         } catch (\Throwable $e) {
             header("HTTP/1.0 500 Internal Server Error");
-            echo "Error interno al obtener el archivo.";
+            echo ErrorResponder::logAndMessage($e, 'SocialController::descargarArchivo');
         }
     }
 }

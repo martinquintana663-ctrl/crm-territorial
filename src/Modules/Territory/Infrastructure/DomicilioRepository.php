@@ -27,11 +27,11 @@ class DomicilioRepository extends BaseRepository {
         $personaOrgId = $stmtCheck->fetchColumn();
 
         if ($personaOrgId === false) {
-            throw new Exception("La persona especificada no existe.");
+            throw new \DomainException("La persona especificada no existe.");
         }
 
         if ((int)$personaOrgId !== $tenantId && !TenantContext::isSuperAdmin()) {
-            throw new Exception("Violación de seguridad: La persona no pertenece a su organización.");
+            throw new \DomainException("Violación de seguridad: La persona no pertenece a su organización.");
         }
 
         $stmt = $this->db->prepare("

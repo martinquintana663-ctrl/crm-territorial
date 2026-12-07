@@ -4,6 +4,7 @@ namespace App\Modules\Tenant\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use Exception;
 
 class TenantController {
@@ -37,7 +38,7 @@ class TenantController {
             $users = $this->userRepository->listarTodos();
             $this->sendJson(['success' => true, 'data' => $users]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -95,7 +96,7 @@ class TenantController {
         } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -128,7 +129,7 @@ class TenantController {
         } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -146,7 +147,7 @@ class TenantController {
             }
             $this->sendJson(['success' => true, 'data' => $user]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -191,7 +192,7 @@ class TenantController {
         } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -221,7 +222,7 @@ class TenantController {
         } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -236,7 +237,7 @@ class TenantController {
             $roles = $this->rolesRepository->listarRoles($tenantId);
             $this->sendJson(['success' => true, 'data' => $roles]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -250,7 +251,7 @@ class TenantController {
             $permissions = $this->rolesRepository->listarPermisos();
             $this->sendJson(['success' => true, 'data' => $permissions]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -268,7 +269,7 @@ class TenantController {
             $sedes = $stmt->fetchAll() ?: [];
             $this->sendJson(['success' => true, 'data' => $sedes]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -287,7 +288,7 @@ class TenantController {
             }
             $this->sendJson(['success' => true, 'data' => $role]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -316,8 +317,12 @@ class TenantController {
                 'message' => 'Rol creado con éxito.',
                 'data' => ['id' => $roleId, 'nombre' => $nombre]
             ], 201);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -342,8 +347,12 @@ class TenantController {
             AuditLogger::log('modificacion', "Actualizado rol personalizado ID $id: $nombre");
             
             $this->sendJson(['success' => true, 'message' => 'Rol actualizado con éxito.']);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -359,8 +368,12 @@ class TenantController {
             AuditLogger::log('eliminacion', "Eliminado rol personalizado ID $id");
             
             $this->sendJson(['success' => true, 'message' => 'Rol eliminado con éxito.']);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 
@@ -382,7 +395,7 @@ class TenantController {
             $row = $stmt->fetch();
             $this->sendJson(['success' => true, 'data' => ['count' => (int)($row['total'] ?? 0)]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TenantController'), 500);
         }
     }
 

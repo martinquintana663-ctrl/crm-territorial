@@ -5,6 +5,7 @@ namespace App\Modules\Agenda\Infrastructure;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use Exception;
 
 class AgendaController {
@@ -39,9 +40,7 @@ class AgendaController {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
             return;
         }
-        error_log('[AgendaController] ' . $e->getMessage());
-        $msg = Config::isDebug() ? $e->getMessage() : 'Error interno del servidor.';
-        $this->sendJson(['success' => false, 'error' => $msg], 500);
+        $this->sendJson(ErrorResponder::serverErrorPayload($e, 'AgendaController'), 500);
     }
 
     /**

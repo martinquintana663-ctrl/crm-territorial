@@ -5,6 +5,7 @@ namespace App\Modules\Campanas\Infrastructure;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Security\SecretCipher;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
@@ -36,9 +37,7 @@ class CampanaController {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
             return;
         }
-        error_log('[CampanaController] ' . $e->getMessage());
-        $msg = Config::isDebug() ? $e->getMessage() : 'Error interno del servidor.';
-        $this->sendJson(['success' => false, 'error' => $msg], 500);
+        $this->sendJson(ErrorResponder::serverErrorPayload($e, 'CampanaController'), 500);
     }
 
     public function listar(): void {

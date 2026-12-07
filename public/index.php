@@ -39,6 +39,7 @@ if (!is_file($autoloadPath)) {
 require_once $autoloadPath;
 
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Security\ProxyTrust;
 use App\Shared\Infrastructure\Security\TenantContext;
 
@@ -363,7 +364,7 @@ switch ($routeInfo[0]) {
         } catch (\Throwable $e) {
             header('Content-Type: application/json; charset=utf-8');
             http_response_code(500);
-            $msg = Config::isDebug() ? $e->getMessage() . ' en ' . $e->getFile() . ':' . $e->getLine() : 'Ocurrió un error interno del servidor.';
+            $msg = ErrorResponder::logAndMessage($e, 'FrontController');
             echo json_encode(['success' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE);
         }
         break;

@@ -5,6 +5,7 @@ namespace App\Modules\Tenant\Infrastructure;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Security\SecretCipher;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use Exception;
 
@@ -60,7 +61,7 @@ class SuperadminController {
             
             $this->sendJson(['success' => true, 'data' => $orgs]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 
@@ -98,7 +99,8 @@ class SuperadminController {
                 $stmtEmail = $this->db->prepare("SELECT COUNT(*) FROM organizaciones WHERE email = ?");
                 $stmtEmail->execute([$email]);
                 if ((int)$stmtEmail->fetchColumn() > 0) {
-                    throw new Exception("Ya existe una organización registrada con este correo electrónico.");
+                    $this->sendJson(['success' => false, 'error' => 'Ya existe una organización registrada con este correo electrónico.'], 409);
+                    return;
                 }
             }
 
@@ -107,7 +109,8 @@ class SuperadminController {
                 $stmtCuit = $this->db->prepare("SELECT COUNT(*) FROM organizaciones WHERE cuit = ?");
                 $stmtCuit->execute([$cuit]);
                 if ((int)$stmtCuit->fetchColumn() > 0) {
-                    throw new Exception("Ya existe una organización registrada con este CUIT.");
+                    $this->sendJson(['success' => false, 'error' => 'Ya existe una organización registrada con este CUIT.'], 409);
+                    return;
                 }
             }
 
@@ -115,7 +118,8 @@ class SuperadminController {
             $stmtUserEmail = $this->db->prepare("SELECT COUNT(*) FROM usuarios WHERE email = ?");
             $stmtUserEmail->execute([$adminEmail]);
             if ((int)$stmtUserEmail->fetchColumn() > 0) {
-                throw new Exception("Ya existe un usuario registrado con el correo electrónico del administrador.");
+                $this->sendJson(['success' => false, 'error' => 'Ya existe un usuario registrado con el correo electrónico del administrador.'], 409);
+                return;
             }
 
             // Resolve Admin Username (extract from email handle and limit to 50 chars)
@@ -189,7 +193,7 @@ class SuperadminController {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 
@@ -227,7 +231,7 @@ class SuperadminController {
                 'message' => "Estado de la organización '$orgName' actualizado a $estado con éxito."
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 
@@ -269,7 +273,7 @@ class SuperadminController {
                 'message' => "Estado del usuario '{$user['nombre']} {$user['apellido']}' actualizado a $estado con éxito."
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 
@@ -317,7 +321,7 @@ class SuperadminController {
                 'message' => "Contraseña del usuario '{$user['nombre']} {$user['apellido']}' restablecida con éxito. Se requerirá cambio de contraseña al ingresar."
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 
@@ -393,7 +397,7 @@ class SuperadminController {
                 'message' => "Plan de \"$orgName\" actualizado a {$planNames[$planId]} con límite de $iaLimit consultas/día."
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
 

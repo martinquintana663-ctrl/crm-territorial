@@ -13,6 +13,7 @@
 # Uploaded files & runtime storage
 /storage/uploads/*
 !/storage/uploads/.htaccess
+/storage/ratelimit/
 *.log
 error_log
 

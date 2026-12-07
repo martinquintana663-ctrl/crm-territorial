@@ -5,6 +5,7 @@ namespace App\Modules\Social\Infrastructure;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Security\SecretCipher;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\AI\IAQuotaService;
@@ -233,7 +234,7 @@ Aquí tenés los datos actuales del sistema:\n" . $context;
             ]);
 
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ChatIAController'), 500);
         }
     }
 
@@ -383,7 +384,7 @@ Contame en qué aspecto de estos datos te gustaría profundizar o qué estrategi
                 'fecha'      => $today,
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ChatIAController'), 500);
         }
     }
 

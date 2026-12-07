@@ -6,6 +6,8 @@ use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Security\ImportLimitException;
 use App\Shared\Infrastructure\Security\ImportLimitsGuard;
+use App\Shared\Infrastructure\Security\ProxyTrust;
+use App\Shared\Infrastructure\Security\RateLimiter;
 use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
@@ -37,7 +39,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -65,7 +67,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -81,7 +83,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -112,7 +114,7 @@ class EncuestaController {
         } catch (\DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -129,7 +131,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -144,11 +146,28 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
     public function responderPublico(int $id): void {
+        $rateLimiter = new RateLimiter();
+        if (isset($_SESSION['user']['id'])) {
+            $limit = $rateLimiter->hit('survey_sync_user', (string)(int)$_SESSION['user']['id'], 120, 300);
+        } else {
+            $clientIp = ProxyTrust::resolveClientIp(
+                $_SERVER,
+                ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''))
+            );
+            $limit = $rateLimiter->hit('survey_public_ip', $clientIp, 20, 300);
+        }
+
+        if (!$limit['allowed']) {
+            header('Retry-After: ' . $limit['retryAfter']);
+            $this->sendJson(['success' => false, 'error' => 'Demasiadas solicitudes. Intentá nuevamente más tarde.'], 429);
+            return;
+        }
+
         $data = $_POST;
         if (empty($data)) {
             $raw = file_get_contents('php://input');
@@ -181,7 +200,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -193,7 +212,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -205,7 +224,7 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -330,10 +349,10 @@ class EncuestaController {
             AuditLogger::log('alta', "Importada encuesta desde archivo $nombreArchivo con $respuestasCount respuestas.");
             $this->sendJson(['success' => true, 'data' => ['encuesta_id' => $encuestaId, 'cantidad' => $respuestasCount]]);
         } catch (\Throwable $e) {
-            if ($db->inTransaction()) {
+            if (isset($db) && $db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -440,8 +459,14 @@ class EncuestaController {
         } catch (\InvalidArgumentException | \DomainException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
+    }
+
+    private function handleServerError(\Throwable $e): void {
+        error_log('[EncuestaController] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+        $message = Config::isDebug() ? $e->getMessage() : 'Ocurrió un error interno del servidor.';
+        $this->sendJson(['success' => false, 'error' => $message], 500);
     }
 
     private function sendJson(array $data, int $statusCode = 200): void {
