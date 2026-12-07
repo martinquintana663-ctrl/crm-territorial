@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -14,77 +15,6 @@ export async function render(container) {
     }
 
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="globe"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">${user.organizacion}</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="map-pin" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>${user.sede || 'Sede Central'}
-                </p>
-
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/inicio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="home"></i>
-                        <span>Inicio</span>
-                    </a>
-                    <a href="/dashboard" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="layout-dashboard"></i>
-                        <span>Dashboard / Métricas</span>
-                    </a>
-                    <a href="/territorio" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="map"></i>
-                        <span>Territorio</span>
-                    </a>
-                    <a href="/personas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="users"></i>
-                        <span>Personas</span>
-                    </a>
-                    <a href="/habitantes" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="file-spreadsheet"></i>
-                        <span>Habitantes (Padrón)</span>
-                    </a>
-                    <a href="/punteros" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="shield"></i>
-                        <span>Punteros Políticos</span>
-                    </a>
-</a>
-                    <a href="/gestiones" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="activity"></i>
-                        <span>Gestiones</span>
-                    </a>
-                    
-                    <a href="/configuracion" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="sliders"></i>
-                        <span>Configuración</span>
-                    </a>
-                    <a href="/agenda" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="calendar"></i>
-                        <span>Agenda y Actividades</span>
-                    </a>
-                    <a href="/encuestas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="bar-chart-3"></i>
-                        <span>Encuestas y Sondeos</span>
-                    </a>
-                    <a href="/campanas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="flag"></i>
-                        <span>Campañas Políticas</span>
-                    </a>
-                </nav>
-
-                <!-- Sidebar Footer User Profile -->
-                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: auto; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px;">
-                        <div style="font-weight: 600; font-size: 14px; text-overflow: ellipsis; overflow: hidden;">${user.nombre} ${user.apellido}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-family: 'Outfit';">${user.rol}</div>
-                    </div>
-                    <button id="logout-btn" class="toast-close" style="width: 32px; height: 32px; flex-shrink: 0;" title="Cerrar Sesión">
-                        <i data-lucide="log-out" style="color: var(--danger);"></i>
-                    </button>
-                </div>
-            </aside>
 
             <!-- Main Content Panel -->
             <main class="main-content">
@@ -160,18 +90,15 @@ export async function render(container) {
                     </div>
                 </div>
             </main>
-        </div>
     `;
 
     if (window.lucide) {
-        window.lucide.createIcons();
+        window.lucide.createIcons({ node: container });
     }
 
     // Load initial data
     initMap();
 
-    // Attach Logout Click Listener
-    document.getElementById('logout-btn').addEventListener('click', handleLogout);
 
     // Attach Map Search listener
     setupMapSearch();
@@ -328,11 +255,11 @@ function renderEscuelasOnMap(list) {
             <div style="color: #ffffff; font-family: 'Inter', sans-serif; min-width: 200px; padding: 4px;">
                 <h4 style="margin: 0 0 6px 0; font-family: 'Outfit'; font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; display: flex; align-items: center; gap: 6px; color: #ffd700;">
                     <i data-lucide="school" style="width: 14px; height: 14px;"></i>
-                    ${s.nombre}
+                    ${escapeHtml(s.nombre)}
                 </h4>
                 <p style="margin: 0 0 4px 0; font-size: 12px; font-weight: 500;">Establecimiento Electoral</p>
-                <p style="margin: 0; font-size: 11px; color: var(--text-secondary);"><i data-lucide="map-pin" style="width: 10px; height: 10px; display:inline; vertical-align:middle; margin-right: 2px;"></i> ${s.direccion || 'Dirección sin registrar'}</p>
-                <p style="margin: 2px 0 0 0; font-size: 11px; color: var(--text-secondary);">${s.localidad}</p>
+                <p style="margin: 0; font-size: 11px; color: var(--text-secondary);"><i data-lucide="map-pin" style="width: 10px; height: 10px; display:inline; vertical-align:middle; margin-right: 2px;"></i> ${escapeHtml(s.direccion || 'Dirección sin registrar')}</p>
+                <p style="margin: 2px 0 0 0; font-size: 11px; color: var(--text-secondary);">${escapeHtml(s.localidad)}</p>
             </div>
         `;
 
@@ -341,7 +268,7 @@ function renderEscuelasOnMap(list) {
             .addTo(schoolsGroup);
     });
 
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ node: container });
 }
 
 function calcularEdad(fechaNac) {
@@ -355,29 +282,6 @@ function calcularEdad(fechaNac) {
     return age;
 }
 
-// 6. Handle Logout
-async function handleLogout() {
-    try {
-        const response = await fetch(`${apiBase}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
-        } else {
-            toast.error('Error', 'Ocurrió un error al cerrar la sesión.');
-        }
-    } catch (error) {
-        console.error('Logout error:', error);
-        toast.error('Error', 'No pudimos conectarnos al servidor.');
-    }
-}
 
 // 7. Setup Map Search Autocomplete and locate marker
 function normalizeText(str) {
@@ -451,8 +355,8 @@ function setupMapSearch() {
             const div = document.createElement('div');
             div.className = 'suggestion-item';
             div.innerHTML = `
-                <span>${p.apellido}, ${p.nombre}</span>
-                <span class="suggestion-sub">DNI: ${p.dni}</span>
+                <span>${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)}</span>
+                <span class="suggestion-sub">DNI: ${escapeHtml(p.dni)}</span>
             `;
             div.addEventListener('click', () => {
                 input.value = `${p.nombre} ${p.apellido}`;
@@ -481,6 +385,8 @@ async function loadHeatmapPlugin() {
     return new Promise((resolve) => {
         const script = document.createElement('script');
         script.src = 'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js';
+        script.integrity = 'sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0';
+        script.crossOrigin = 'anonymous';
         script.onload = () => resolve(true);
         script.onerror = () => resolve(false);
         document.head.appendChild(script);
@@ -607,22 +513,24 @@ function applyMapFilters() {
                 <div style="color: #ffffff; font-family: 'Inter', sans-serif; min-width: 230px;">
                     <h4 style="margin: 0 0 6px 0; font-family: 'Outfit'; font-size: 14px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; display: flex; align-items: center; gap: 6px;">
                         <i data-lucide="map-pin" style="width: 14px; height: 14px; color: ${markerColor};"></i>
-                        ${loc.calle} ${loc.numero || ''}
+                        ${escapeHtml(loc.calle)} ${escapeHtml(loc.numero || '')}
                     </h4>
-                    <p style="margin: 0 0 10px 0; font-size: 11px; color: var(--text-muted);">${loc.barrio} (${loc.localidad})</p>
+                    <p style="margin: 0 0 10px 0; font-size: 11px; color: var(--text-muted);">${escapeHtml(loc.barrio)} (${escapeHtml(loc.localidad)})</p>
                     <div style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; padding-right: 4px;">
             `;
 
             loc.personas.forEach(pers => {
                 const edad = pers.fecha_nacimiento ? `${calcularEdad(pers.fecha_nacimiento)} años` : 'Edad N/A';
                 const tel = pers.telefono || 'Sin teléfono';
-                const familiar = pers.nombre_familia ? `<span style="font-size: 10px; background: var(--primary-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; font-weight:600; display:inline-block; margin-top:2px;">Fam: ${pers.nombre_familia}</span>` : '';
+                const familiar = pers.nombre_familia ? `<span style="font-size: 10px; background: var(--primary-soft); color: var(--primary); padding: 2px 6px; border-radius: 4px; font-weight:600; display:inline-block; margin-top:2px;">Fam: ${escapeHtml(pers.nombre_familia)}</span>` : '';
+                const personaIdNum = Number(pers.id) || 0;
+                const totalGestionesNum = Number(pers.total_gestiones) || 0;
                 
                 let electoralInfoHtml = '';
                 if (pers.escuela_votacion || pers.mesa_votacion || pers.circuito_votacion) {
-                    const esc = pers.escuela_votacion || 'N/A';
-                    const mesa = pers.mesa_votacion || 'N/A';
-                    const circ = pers.circuito_votacion || 'N/A';
+                    const esc = escapeHtml(pers.escuela_votacion || 'N/A');
+                    const mesa = escapeHtml(pers.mesa_votacion || 'N/A');
+                    const circ = escapeHtml(pers.circuito_votacion || 'N/A');
                     electoralInfoHtml = `
                         <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px; border-top: 1px dashed rgba(255,255,255,0.05); padding-top: 4px;">
                             <span style="font-weight: 500;">Escuela:</span> ${esc} | 
@@ -634,16 +542,16 @@ function applyMapFilters() {
 
                 popupHtml += `
                     <div style="border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 8px;">
-                        <div style="font-weight: 600; font-size: 13px; color: ${parseInt(pers.total_gestiones || 0) > 0 ? 'var(--primary-light)' : 'var(--accent-light)'};">${pers.apellido}, ${pers.nombre}</div>
+                        <div style="font-weight: 600; font-size: 13px; color: ${totalGestionesNum > 0 ? 'var(--primary-light)' : 'var(--accent-light)'};">${escapeHtml(pers.apellido)}, ${escapeHtml(pers.nombre)}</div>
                         <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">
-                            <span>DNI: ${pers.dni}</span> | <span>${edad}</span>
+                            <span>DNI: ${escapeHtml(pers.dni)}</span> | <span>${escapeHtml(edad)}</span>
                         </div>
-                        <div style="font-size: 11px; color: var(--text-secondary);">${tel}</div>
+                        <div style="font-size: 11px; color: var(--text-secondary);">${escapeHtml(tel)}</div>
                         ${familiar}
                         ${electoralInfoHtml}
                         <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-size: 11px; color: var(--text-muted);">${pers.total_gestiones} gestiones</span>
-                            <a href="/personas" data-link onclick="window.pendingDetailPersonaId = ${pers.id};" class="btn btn-primary" style="padding: 4px 8px; font-size: 10px; cursor: pointer; border-radius: var(--radius-sm); text-decoration: none; display: inline-block;">
+                            <span style="font-size: 11px; color: var(--text-muted);">${totalGestionesNum} gestiones</span>
+                            <a href="/personas" data-link onclick="window.pendingDetailPersonaId = ${personaIdNum};" class="btn btn-primary" style="padding: 4px 8px; font-size: 10px; cursor: pointer; border-radius: var(--radius-sm); text-decoration: none; display: inline-block;">
                                 Ver Ficha
                             </a>
                         </div>
@@ -672,7 +580,7 @@ function applyMapFilters() {
             });
         });
 
-        if (window.lucide) window.lucide.createIcons();
+        if (window.lucide) window.lucide.createIcons({ node: container });
     }
 
     // Render Schools corresponding to active filtered voters (or all if Todos)

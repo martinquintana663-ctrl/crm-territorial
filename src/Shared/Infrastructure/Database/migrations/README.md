@@ -1,9 +1,17 @@
 # Database Migrations (`src/Shared/Infrastructure/Database/migrations`)
 
 ## Resumen
-Agrupa los scripts SQL incrementales (`02_` a `09_`) que definen y evolucionan el esquema relacional MySQL/InnoDB (`utf8mb4` / `utf8mb4_unicode_ci`) para control de acceso (RBAC), punteros políticos, agenda de eventos, encuestas y sondeos, campañas políticas, notas/archivos de gestiones y sincronización inteligente del padrón.
+Agrupa el esquema base canónico (`01_base_schema.sql`), el seed de catálogos seguro para producción (`01b_catalog_seed.sql`) y los scripts SQL incrementales históricos (`02_` a `09_`) sobre MySQL/MariaDB InnoDB (`utf8mb4` / `utf8mb4_unicode_ci`).
+
+### Orden de importación para instalación limpia (Hostinger phpMyAdmin / MySQL)
+1. Importar `01_base_schema.sql` (crea las 44 tablas con `CREATE TABLE IF NOT EXISTS`, sin `CREATE DATABASE`/`USE` ni contadores `AUTO_INCREMENT`).
+2. Importar `01b_catalog_seed.sql` (siembra únicamente catálogos globales: `roles`, `permisos`, `rol_permiso`, `tipos_visita`, `estados_gestion` y `tipos_gestion`, sin usuarios con contraseñas conocidas).
+3. **No ejecutar `02_` a `09_`** sobre una base creada con `01_base_schema.sql` (esos scripts son históricos no idempotentes ya consolidados en `01_base_schema.sql`). Las futuras migraciones incrementales arrancan en `10_*.sql`.
+4. Crear la organización inicial y el primer `SuperAdmin` con contraseña aleatoria fuerte y `debe_cambiar_password = 1` (no importar `database_seed.sql` en producción).
 
 ## Interfaz (Interface)
+- `[01_base_schema.sql:CREATE TABLE IF NOT EXISTS]` — Esquema canónico consolidado de las 44 tablas en orden topológico (envuelto en `SET FOREIGN_KEY_CHECKS = 0/1`, `utf8mb4_unicode_ci`), incluyendo tablas y columnas en uso que no existían en `02_`–`09_` (`archivos_gestion`, `ia_usage_diario`, `escuelas_votacion`, `agenda_eventos.usuario_id`, `organizaciones.{plan_id, ia_daily_limit, gemini_api_key}`).
+- `[01b_catalog_seed.sql:INSERT]` — Seed idempotente seguro para producción con catálogos globales de RBAC y gestiones (sin credenciales de prueba).
 - `[02_rbac_schema.sql:ALTER TABLE roles]` — Agrega columnas `descripcion VARCHAR(255) NULL` y `organizacion_id INT NULL`, y la clave foránea `fk_roles_organizacion (organizacion_id) REFERENCES organizaciones(id) ON DELETE CASCADE`.
 - `[02_rbac_schema.sql:ALTER TABLE usuarios]` — Agrega columna `debe_cambiar_password TINYINT(1) DEFAULT 1`.
 - `[02_rbac_schema.sql:CREATE TABLE permisos]` — Define la tabla `permisos` (`id`, `nombre` `UNIQUE NOT NULL`, `descripcion`, `categoria`).

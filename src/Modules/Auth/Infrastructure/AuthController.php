@@ -3,8 +3,13 @@
 namespace App\Modules\Auth\Infrastructure;
 
 use App\Modules\Tenant\Infrastructure\UserRepository;
+use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\CsrfGuard;
+use App\Shared\Infrastructure\Security\ProxyTrust;
+use App\Shared\Infrastructure\Security\RateLimiter;
+use App\Shared\Infrastructure\Security\SessionGuard;
 
 class AuthController {
     private UserRepository $userRepository;
@@ -17,11 +22,32 @@ class AuthController {
      * Authenticate user, start session, and log the action.
      */
     public function login(): void {
-        $email = trim($_POST['email'] ?? '');
-        $password = $_POST['password'] ?? '';
+        $email = trim((string)($_POST['email'] ?? ''));
+        $password = (string)($_POST['password'] ?? '');
 
         if (empty($email) || empty($password)) {
             $this->sendJson(['success' => false, 'error' => 'Email y contraseña son obligatorios.'], 400);
+            return;
+        }
+
+        $clientIp = ProxyTrust::resolveClientIp(
+            $_SERVER,
+            ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''))
+        );
+        $normalizedEmail = mb_strtolower($email, 'UTF-8');
+
+        $rateLimiter = new RateLimiter();
+        $ipEmailLimit = $rateLimiter->hit('login_ip_email', $clientIp . '|' . $normalizedEmail, 10, 300);
+        if (!$ipEmailLimit['allowed']) {
+            header('Retry-After: ' . $ipEmailLimit['retryAfter']);
+            $this->sendJson(['success' => false, 'error' => 'Demasiados intentos de inicio de sesión. Intentá nuevamente más tarde.'], 429);
+            return;
+        }
+
+        $ipLimit = $rateLimiter->hit('login_ip', $clientIp, 40, 300);
+        if (!$ipLimit['allowed']) {
+            header('Retry-After: ' . $ipLimit['retryAfter']);
+            $this->sendJson(['success' => false, 'error' => 'Demasiados intentos de inicio de sesión. Intentá nuevamente más tarde.'], 429);
             return;
         }
 
@@ -39,7 +65,7 @@ class AuthController {
             return;
         }
 
-        if ($user['organizacion_estado'] !== 'activo') {
+        if ((int)$user['rol_id'] !== 1 && $user['organizacion_estado'] !== 'activo') {
             AuditLogger::log('login', "Intento fallido de login: organización inactiva ($email)");
             $this->sendJson(['success' => false, 'error' => 'La organización asociada está suspendida.'], 403);
             return;
@@ -51,7 +77,12 @@ class AuthController {
             return;
         }
 
-// Session Setup
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $csrfToken = CsrfGuard::rotateToken($_SESSION);
+
+        // Session Setup
         $_SESSION['user'] = [
             'id' => $user['id'],
             'organizacion_id' => $user['organizacion_id'],
@@ -65,7 +96,8 @@ class AuthController {
             'sede_nombre' => $user['sede_nombre'],
             'debe_cambiar_password' => (int)$user['debe_cambiar_password'],
             'plan_id' => (int)($user['plan_id'] ?? 1),
-            'permisos' => $user['permisos']
+            'permisos' => $user['permisos'],
+            'session_version' => (int)($user['session_version'] ?? 1),
         ];
 
         // Load into request-scoped TenantContext
@@ -75,6 +107,7 @@ class AuthController {
 
         $this->sendJson([
             'success' => true,
+            'csrf_token' => $csrfToken,
             'user' => [
                 'id' => $user['id'],
                 'nombre' => $user['nombre'],
@@ -96,17 +129,11 @@ class AuthController {
      * Clear active session, log, and respond.
      */
     public function logout(): void {
-        AuditLogger::log('login', "Cierre de sesión voluntario");
-        
-        $_SESSION = [];
-        if (ini_get("session.use_cookies")) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000,
-                $params["path"], $params["domain"],
-                $params["secure"], $params["httponly"]
-            );
+        if (TenantContext::getCurrentUser() !== null) {
+            AuditLogger::log('login', "Cierre de sesión voluntario");
         }
-        session_destroy();
+
+        SessionGuard::destroySession();
 
         $this->sendJson(['success' => true]);
     }
@@ -122,8 +149,11 @@ class AuthController {
             return;
         }
 
+        $csrfToken = CsrfGuard::getOrCreateToken($_SESSION);
+
         $this->sendJson([
             'success' => true,
+            'csrf_token' => $csrfToken,
             'user' => [
                 'id' => $currentUser['id'],
                 'nombre' => $currentUser['nombre'],
@@ -151,27 +181,56 @@ class AuthController {
             return;
         }
 
-        $password = $_POST['password'] ?? '';
+        $currentPassword = (string)($_POST['current_password'] ?? '');
+        $password = (string)($_POST['password'] ?? '');
 
-        if (empty($password) || strlen($password) < 6) {
-            $this->sendJson(['success' => false, 'error' => 'La contraseña debe tener al menos 6 caracteres.'], 400);
+        if ($currentPassword === '') {
+            $this->sendJson(['success' => false, 'error' => 'Debés ingresar tu contraseña actual.'], 400);
+            return;
+        }
+
+        if (mb_strlen($password, 'UTF-8') < 10) {
+            $this->sendJson(['success' => false, 'error' => 'La nueva contraseña debe tener al menos 10 caracteres.'], 400);
             return;
         }
 
         try {
-            $success = $this->userRepository->cambiarPropiaPassword((int)$currentUser['id'], $password);
-            if ($success) {
-                // Update session state
+            $storedHash = $this->userRepository->findActivePasswordHashById((int)$currentUser['id']);
+            if ($storedHash === null || !password_verify($currentPassword, $storedHash)) {
+                AuditLogger::log('modificacion', "Intento fallido de cambio de contraseña: contraseña actual incorrecta o usuario inactivo");
+                $this->sendJson(['success' => false, 'error' => 'La contraseña actual es incorrecta.'], 403);
+                return;
+            }
+
+            if (password_verify($password, $storedHash)) {
+                $this->sendJson(['success' => false, 'error' => 'La nueva contraseña debe ser diferente a la actual.'], 400);
+                return;
+            }
+
+            $newSessionVersion = $this->userRepository->cambiarPropiaPassword((int)$currentUser['id'], $password);
+            if ($newSessionVersion !== null) {
+                // Update session state, rotate session ID and CSRF token (revokes other devices)
                 $_SESSION['user']['debe_cambiar_password'] = 0;
+                $_SESSION['user']['session_version'] = $newSessionVersion;
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_regenerate_id(true);
+                }
+                $csrfToken = CsrfGuard::rotateToken($_SESSION);
                 TenantContext::setCurrentUser($_SESSION['user']);
-                
+
                 AuditLogger::log('modificacion', "Contraseña cambiada por el propio usuario");
-                $this->sendJson(['success' => true, 'message' => 'Contraseña cambiada con éxito.']);
+                $this->sendJson([
+                    'success' => true,
+                    'csrf_token' => $csrfToken,
+                    'message' => 'Contraseña cambiada con éxito.'
+                ]);
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo cambiar la contraseña.'], 500);
             }
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            error_log('[AuthController] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+            $errorMsg = Config::isDebug() ? $e->getMessage() : 'Ocurrió un error interno del servidor.';
+            $this->sendJson(['success' => false, 'error' => $errorMsg], 500);
         }
     }
 

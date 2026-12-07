@@ -78,7 +78,7 @@ class PersonaRepository extends BaseRepository {
         }
 
         if (!empty($filters['tipo_gestion_pendiente_id'])) {
-            $where .= " AND EXISTS (SELECT 1 FROM gestiones g WHERE g.persona_id = p.id AND g.estado_id = 1 AND g.tipo_gestion_id = ?)";
+            $where .= " AND EXISTS (SELECT 1 FROM gestiones g WHERE g.persona_id = p.id AND g.organizacion_id = p.organizacion_id AND g.estado_id = 1 AND g.tipo_gestion_id = ?)";
             $params[] = (int)$filters['tipo_gestion_pendiente_id'];
         }
 
@@ -98,7 +98,7 @@ class PersonaRepository extends BaseRepository {
             FROM personas p
             LEFT JOIN domicilios d ON d.persona_id = p.id
             LEFT JOIN barrios b ON d.barrio_id = b.id
-            LEFT JOIN personas r ON p.puntero_id = r.id
+            LEFT JOIN personas r ON p.puntero_id = r.id AND r.organizacion_id = p.organizacion_id
             $where
             ORDER BY p.id DESC
         ";
@@ -122,7 +122,7 @@ class PersonaRepository extends BaseRepository {
             FROM personas p
             LEFT JOIN domicilios d ON d.persona_id = p.id
             LEFT JOIN barrios b ON d.barrio_id = b.id
-            LEFT JOIN personas r ON p.puntero_id = r.id
+            LEFT JOIN personas r ON p.puntero_id = r.id AND r.organizacion_id = p.organizacion_id
             WHERE p.id = ? AND p.organizacion_id = ?
             LIMIT 1
         ");
@@ -154,6 +154,34 @@ class PersonaRepository extends BaseRepository {
     }
 
     /**
+     * Validate that an optional puntero_id belongs to the active tenant, is marked as puntero,
+     * and does not self-reference the persona being updated.
+     */
+    private function validatePunteroId(?int $punteroId, int $tenantId, ?int $selfId = null): ?int {
+        if ($punteroId === null) {
+            return null;
+        }
+        if ($punteroId <= 0) {
+            throw new \DomainException("El puntero político seleccionado es inválido.");
+        }
+        if ($selfId !== null && $punteroId === $selfId) {
+            throw new \DomainException("Una persona no puede ser su propio puntero político.");
+        }
+
+        $stmt = $this->db->prepare("
+            SELECT id FROM personas
+            WHERE id = ? AND organizacion_id = ? AND es_puntero = 1
+            LIMIT 1
+        ");
+        $stmt->execute([$punteroId, $tenantId]);
+        if ($stmt->fetchColumn() === false) {
+            throw new \DomainException("El puntero político seleccionado no existe, no es puntero o no pertenece a su organización.");
+        }
+
+        return $punteroId;
+    }
+
+    /**
      * Insert a new persona.
      */
     public function create(array $data): int {
@@ -162,6 +190,9 @@ class PersonaRepository extends BaseRepository {
         if ($this->existsDniInOrg($data['dni'], $tenantId)) {
             throw new \Exception("Ya existe una persona registrada con ese DNI en su organización.");
         }
+
+        $rawPunteroId = isset($data['puntero_id']) && $data['puntero_id'] !== '' ? (int)$data['puntero_id'] : null;
+        $punteroId = $this->validatePunteroId($rawPunteroId, $tenantId);
 
         $dniNormalizado = PadronHelper::normalizeDni($data['dni']);
 
@@ -183,7 +214,7 @@ class PersonaRepository extends BaseRepository {
             $data['mesa_votacion'] ?? null,
             $data['circuito_votacion'] ?? null,
             $data['es_puntero'] ?? 0,
-            $data['puntero_id'] ?? null
+            $punteroId
         ]);
         return (int)$this->db->lastInsertId();
     }
@@ -193,6 +224,8 @@ class PersonaRepository extends BaseRepository {
      */
     public function update(int $id, array $data): bool {
         $tenantId = $this->enforceTenantContext();
+        $rawPunteroId = isset($data['puntero_id']) && $data['puntero_id'] !== '' ? (int)$data['puntero_id'] : null;
+        $punteroId = $this->validatePunteroId($rawPunteroId, $tenantId, $id);
         $dniNormalizado = PadronHelper::normalizeDni($data['dni']);
 
         $stmt = $this->db->prepare("
@@ -213,7 +246,7 @@ class PersonaRepository extends BaseRepository {
             $data['mesa_votacion'] ?? null,
             $data['circuito_votacion'] ?? null,
             $data['es_puntero'] ?? 0,
-            $data['puntero_id'] ?? null,
+            $punteroId,
             $id,
             $tenantId
         ]);

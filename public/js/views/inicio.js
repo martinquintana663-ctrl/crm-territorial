@@ -15,76 +15,6 @@ export async function render(container) {
     }
 
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="globe"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">${user.organizacion}</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="map-pin" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>${user.sede || 'Sede Central'}
-                </p>
-
-                <!-- Sidebar navigation menu -->
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/inicio" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="home"></i>
-                        <span>Inicio</span>
-                    </a>
-                    <a href="/dashboard" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="layout-dashboard"></i>
-                        <span>Dashboard / Métricas</span>
-                    </a>
-                    <a href="/territorio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="map"></i>
-                        <span>Territorio</span>
-                    </a>
-                    <a href="/personas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="users"></i>
-                        <span>Personas</span>
-                    </a>
-                    <a href="/habitantes" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="file-spreadsheet"></i>
-                        <span>Habitantes (Padrón)</span>
-                    </a>
-                    <a href="/punteros" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="shield"></i>
-                        <span>Punteros Políticos</span>
-                    </a>
-</a>
-                    <a href="/gestiones" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="activity"></i>
-                        <span>Gestiones</span>
-                    </a>
-                    
-                    <a href="/configuracion" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="sliders"></i>
-                        <span>Configuración</span>
-                    </a>
-                    <a href="/agenda" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="calendar"></i>
-                        <span>Agenda y Actividades</span>
-                    </a>
-                    <a href="/encuestas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="bar-chart-3"></i>
-                        <span>Encuestas y Sondeos</span>
-                    </a>
-                    <a href="/campanas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="flag"></i>
-                        <span>Campañas Políticas</span>
-                    </a>
-                </nav>
-
-                <!-- Logout Button -->
-                <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid var(--border);">
-                    <button id="logout-btn" class="btn btn-outline" style="width: 100%; justify-content: flex-start; color: var(--danger);">
-                        <i data-lucide="log-out"></i>
-                        <span>Cerrar Sesión</span>
-                    </button>
-                </div>
-            </aside>
-
             <!-- Main Panel Content -->
             <main class="content-panel" style="display: flex; flex-direction: column; overflow: hidden; height: 100vh;">
                 <!-- Navbar / Header -->
@@ -204,12 +134,11 @@ export async function render(container) {
                     </aside>
                 </div>
             </main>
-        </div>
     `;
 
     // Create lucide icons
     if (window.lucide) {
-        window.lucide.createIcons();
+        window.lucide.createIcons({ node: container });
     }
 
     // Load metrics from backend
@@ -232,23 +161,6 @@ export async function render(container) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             document.getElementById('chat-input-form').requestSubmit();
-        }
-    });
-
-    // Logout logic
-    document.getElementById('logout-btn').addEventListener('click', async () => {
-        try {
-            const response = await fetch(`${apiBase}/auth/logout`, {
-                method: 'POST',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            const data = await response.json();
-            if (data.success) {
-                store.clearUser();
-            }
-        } catch (err) {
-            console.error(err);
-            toast.error('Error', 'No se pudo cerrar la sesión.');
         }
     });
 }
@@ -332,16 +244,13 @@ function setupChatListeners() {
         const loadingId = appendLoadingIndicator();
 
         try {
-            const params = new URLSearchParams();
-            params.append('message', message);
-
             const response = await fetch(`${apiBase}/social/chat-ia`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify({ message })
             });
 
             const res = await response.json();

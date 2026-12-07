@@ -15,37 +15,6 @@ export async function render(container) {
     }
 
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="shield-check" style="color: var(--warning);"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">SaaS Global Panel</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="globe" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>SuperAdministrador
-                </p>
-
-                <!-- Sidebar navigation menu -->
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/superadmin" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="building-2"></i>
-                        <span>Organizaciones</span>
-                    </a>
-                </nav>
-
-                <!-- Sidebar Footer User Profile -->
-                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: auto; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px;">
-                        <div style="font-weight: 600; font-size: 14px; text-overflow: ellipsis; overflow: hidden;">${user.nombre} ${user.apellido}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-family: 'Outfit';">${user.rol}</div>
-                    </div>
-                    <button id="logout-btn" class="toast-close" style="width: 32px; height: 32px; flex-shrink: 0;" title="Cerrar Sesión">
-                        <i data-lucide="log-out" style="color: var(--danger);"></i>
-                    </button>
-                </div>
-            </aside>
-
             <!-- Main Content Panel -->
             <main class="main-content">
                 <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; border-bottom: 1px solid var(--border-color); padding-bottom: 20px;">
@@ -115,13 +84,11 @@ export async function render(container) {
                     <div id="orgs-pagination"></div>
                 </div>
             </main>
-        </div>
     `;
 
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ node: container });
 
     // Attach listeners
-    document.getElementById('logout-btn').addEventListener('click', handleLogout);
     document.getElementById('btn-crear-organizacion').addEventListener('click', handleCreateOrganizationModal);
 
     let allOrganizations = [];
@@ -391,19 +358,20 @@ export async function render(container) {
         if (!isConfirmed || !formValues) return;
 
         try {
-            const params = new URLSearchParams();
-            params.append('plan_id',       formValues.plan_id);
-            params.append('ia_daily_limit', formValues.ia_daily_limit);
-            if (formValues.gemini_api_key) params.append('gemini_api_key', formValues.gemini_api_key);
-            if (formValues.clear_api_key)  params.append('clear_api_key', 1);
+            const payload = {
+                plan_id: formValues.plan_id,
+                ia_daily_limit: formValues.ia_daily_limit
+            };
+            if (formValues.gemini_api_key) payload.gemini_api_key = formValues.gemini_api_key;
+            if (formValues.clear_api_key)  payload.clear_api_key = 1;
 
             const res = await fetch(`${apiBase}/superadmin/organizaciones/${orgId}/plan`, {
                 method: 'PUT',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify(payload)
             });
             const json = await res.json();
 
@@ -441,16 +409,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
-                    const params = new URLSearchParams();
-                    params.append('estado', newStatus);
-
                     const res = await fetch(`${apiBase}/superadmin/organizaciones/${id}/estado`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ estado: newStatus })
                     });
 
                     const json = await res.json();
@@ -489,16 +454,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
-                    const params = new URLSearchParams();
-                    params.append('estado', newStatus);
-
                     const res = await fetch(`${apiBase}/superadmin/usuarios/${adminId}/estado`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ estado: newStatus })
                     });
 
                     const json = await res.json();
@@ -627,26 +589,25 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const data = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('nombre', data.nombre);
-                    if (data.cuit) params.append('cuit', data.cuit);
-                    if (data.email) params.append('email', data.email);
-                    if (data.telefono) params.append('telefono', data.telefono);
-                    if (data.direccion) params.append('direccion', data.direccion);
-
-                    // Add Admin Details
-                    params.append('admin_nombre', data.adminNombre);
-                    params.append('admin_apellido', data.adminApellido);
-                    params.append('admin_email', data.adminEmail);
-                    params.append('admin_password', data.adminPassword);
+                    const payload = {
+                        nombre: data.nombre,
+                        admin_nombre: data.adminNombre,
+                        admin_apellido: data.adminApellido,
+                        admin_email: data.adminEmail,
+                        admin_password: data.adminPassword
+                    };
+                    if (data.cuit) payload.cuit = data.cuit;
+                    if (data.email) payload.email = data.email;
+                    if (data.telefono) payload.telefono = data.telefono;
+                    if (data.direccion) payload.direccion = data.direccion;
 
                     const res = await fetch(`${apiBase}/superadmin/organizaciones`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify(payload)
                     });
 
                     const json = await res.json();
@@ -694,16 +655,13 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const tempPassword = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('password', tempPassword);
-
                     const res = await fetch(`${apiBase}/superadmin/usuarios/${adminId}/reset-password`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ password: tempPassword })
                     });
 
                     const json = await res.json();
@@ -722,27 +680,4 @@ export async function render(container) {
     }
 
     await loadOrganizations();
-}
-
-async function handleLogout() {
-    try {
-        const response = await fetch(`${apiBase}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
-        } else {
-            toast.error('Error', 'Ocurrió un error al cerrar la sesión.');
-        }
-    } catch (error) {
-        console.error('Logout error:', error);
-        toast.error('Error', 'No pudimos conectarnos al servidor.');
-    }
 }

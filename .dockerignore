@@ -1,0 +1,56 @@
+# VCS & GitHub
+.git
+.gitignore
+.gitattributes
+.github
+
+# Secrets & local env
+.env
+.env.*
+
+# Dependencies (built cleanly inside Dockerfile; prevent COPY . . overwrite)
+vendor/
+node_modules/
+
+# Tests & coverage
+tests/
+phpunit.xml
+.phpunit.result.cache
+coverage/
+
+# Dev, scratch, agent & documentation files
+scratch/
+.doc/
+docs/
+.agents/
+.agent/
+.atl/
+skills-lock.json
+*.md
+
+# Docker & packaging artifacts
+Dockerfile
+docker-compose*.yml
+.dockerignore
+*.zip
+*.tar.gz
+
+# Root SQL seed/dump files (preserve src/.../migrations/*.sql)
+/database_seed.sql
+/*.sql
+
+# Runtime uploads & logs (preserve security .htaccess)
+storage/uploads/*
+!storage/uploads/.htaccess
+*.log
+error_log
+
+# IDE & OS metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

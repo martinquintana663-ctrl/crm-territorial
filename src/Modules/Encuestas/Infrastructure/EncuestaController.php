@@ -4,8 +4,15 @@ namespace App\Modules\Encuestas\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ImportLimitException;
+use App\Shared\Infrastructure\Security\ImportLimitsGuard;
+use App\Shared\Infrastructure\Security\ProxyTrust;
+use App\Shared\Infrastructure\Security\RateLimiter;
+use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
+use App\Shared\Infrastructure\AI\IAQuotaService;
 use Exception;
 
 class EncuestaController {
@@ -29,20 +36,16 @@ class EncuestaController {
         try {
             $encuestas = $this->repository->listarTodas();
             $this->sendJson(['success' => true, 'data' => $encuestas]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
     public function crear(): void {
         $user = $this->enforceAuth();
         $data = $_POST;
-
-        // Auto-decode JSON payload if post is empty
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['titulo'])) {
             $this->sendJson(['success' => false, 'error' => 'El título es obligatorio.'], 400);
@@ -55,8 +58,10 @@ class EncuestaController {
             $id = $this->repository->crear($data);
             AuditLogger::log('alta', "Creada encuesta ID $id: {$data['titulo']}");
             $this->sendJson(['success' => true, 'data' => ['id' => $id]]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -69,19 +74,16 @@ class EncuestaController {
                 return;
             }
             $this->sendJson(['success' => true, 'data' => $encuesta]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
     public function actualizar(int $id): void {
         $this->enforceAuth();
         $data = $_POST;
-
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['titulo'])) {
             $this->sendJson(['success' => false, 'error' => 'El título es obligatorio.'], 400);
@@ -96,8 +98,12 @@ class EncuestaController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar la encuesta.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -111,8 +117,10 @@ class EncuestaController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo eliminar la encuesta o no existe.'], 404);
             }
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -124,17 +132,32 @@ class EncuestaController {
                 return;
             }
             $this->sendJson(['success' => true, 'data' => $encuesta]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
     public function responderPublico(int $id): void {
-        $data = $_POST;
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
+        $rateLimiter = new RateLimiter();
+        if (isset($_SESSION['user']['id'])) {
+            $limit = $rateLimiter->hit('survey_sync_user', (string)(int)$_SESSION['user']['id'], 120, 300);
+        } else {
+            $clientIp = ProxyTrust::resolveClientIp(
+                $_SERVER,
+                ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''))
+            );
+            $limit = $rateLimiter->hit('survey_public_ip', $clientIp, 20, 300);
         }
+
+        if (!$limit['allowed']) {
+            header('Retry-After: ' . $limit['retryAfter']);
+            $this->sendJson(['success' => false, 'error' => 'Demasiadas solicitudes. Intentá nuevamente más tarde.'], 429);
+            return;
+        }
+
+        $data = $_POST;
 
         $pData = $data['participante'] ?? [];
         $respuestas = $data['respuestas'] ?? [];
@@ -159,8 +182,10 @@ class EncuestaController {
                 'message' => 'Encuesta enviada con éxito.',
                 'data' => ['respuesta_id' => $respId]
             ]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -169,8 +194,10 @@ class EncuestaController {
         try {
             $stats = $this->repository->obtenerResultados($id);
             $this->sendJson(['success' => true, 'data' => $stats]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -179,8 +206,10 @@ class EncuestaController {
         try {
             $list = $this->repository->listarImportadas();
             $this->sendJson(['success' => true, 'data' => $list]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -188,11 +217,14 @@ class EncuestaController {
         $user = $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
 
-        $nombreArchivo = $_POST['nombre_archivo'] ?? 'import_encuesta.csv';
+        $nombreArchivo = mb_substr(basename((string)($_POST['nombre_archivo'] ?? 'import_encuesta.csv')), 0, 255, 'UTF-8');
         $rawRows = $_POST['datos'] ?? [];
 
-        if (empty($rawRows)) {
-            $this->sendJson(['success' => false, 'error' => 'No se enviaron datos para importar.'], 400);
+        try {
+            $guard = new ImportLimitsGuard();
+            $rawRows = $guard->validateSurveyPayload($rawRows);
+        } catch (ImportLimitException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], $e->getHttpStatus());
             return;
         }
 
@@ -302,10 +334,10 @@ class EncuestaController {
             AuditLogger::log('alta', "Importada encuesta desde archivo $nombreArchivo con $respuestasCount respuestas.");
             $this->sendJson(['success' => true, 'data' => ['encuesta_id' => $encuestaId, 'cantidad' => $respuestasCount]]);
         } catch (\Throwable $e) {
-            if ($db->inTransaction()) {
+            if (isset($db) && $db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
     }
 
@@ -322,7 +354,7 @@ class EncuestaController {
             $orgSettings = $stmtOrg->fetch(\PDO::FETCH_ASSOC);
 
             $dailyLimit = (int)($orgSettings['ia_daily_limit'] ?? 0);
-            $orgApiKey = $orgSettings['gemini_api_key'] ?? null;
+            $orgApiKey = SecretCipher::decrypt($orgSettings['gemini_api_key'] ?? null);
 
             if ($dailyLimit === 0) {
                 $this->sendJson([
@@ -348,62 +380,30 @@ class EncuestaController {
                 return;
             }
 
-            // Compile stats context for Gemini prompt
-            $context = "Encuesta: {$stats['encuesta']['titulo']}\n";
-            $context .= "Respuestas totales: $totalRespuestas\n\n";
-            foreach ($stats['preguntas'] as $p) {
-                $context .= "Pregunta: {$p['pregunta']} (Tipo: {$p['tipo']})\n";
-                if ($p['tipo'] === 'texto') {
-                    $context .= "Respuestas escritas recientemente:\n";
-                    foreach ($p['datos'] as $d) {
-                        $context .= " - \"{$d['respuesta_texto']}\"\n";
-                    }
-                } elseif (is_array($p['datos'])) {
-                    if (isset($p['datos']['promedio'])) {
-                        $context .= " Promedio: {$p['datos']['promedio']}, Mín: {$p['datos']['minimo']}, Máx: {$p['datos']['maximo']}\n";
-                    } else {
-                        foreach ($p['datos'] as $d) {
-                            $context .= " - {$d['label']}: {$d['cantidad']} ({$d['porcentaje']}%)\n";
-                        }
-                    }
-                }
-                $context .= "\n";
-            }
-
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
             if (!empty($apiKey)) {
-                $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
-                
-                $prompt = "Sos un analista político y electoral experto. Vas a analizar los resultados de la encuesta detallada a continuación y a retornar un análisis estructurado estrictamente como JSON.
-Tu respuesta debe ser un objeto JSON válido que contenga tres claves:
-1. 'resumen': Un párrafo largo que sea un Resumen Ejecutivo profundo con conclusiones estratégicas de la intención de voto o problemáticas.
-2. 'alertas': Un array de strings con alertas rojas sobre caídas, preocupaciones de la población o flaquezas del candidato.
-3. 'oportunidades': Un array de strings con oportunidades electorales o focos demográficos clave.
+                $quotaService = new IAQuotaService($db);
+                $quota = $quotaService->consume($tenantId, (int)$user['id'], $dailyLimit);
+                if (!$quota['allowed']) {
+                    $this->sendJson([
+                        'success' => false,
+                        'error' => 'Alcanzaste el límite diario de consultas de IA para tu usuario.',
+                        'quota' => $quota,
+                    ], 429);
+                    return;
+                }
 
-Hablá en español con modismos argentinos/rioplatenses sutiles (hablale de 'vos' al usuario administrador). No agregues formato Markdown ni bloques de código, devolvé sólamente el objeto JSON plano para poder parsearlo directamente.
-
-Resultados de la encuesta:\n" . $context;
-
-                $postData = [
-                    'contents' => [
-                        [
-                            'parts' => [
-                                ['text' => $prompt]
-                            ]
-                        ]
-                    ],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json'
-                    ]
-                ];
+                $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+                $postData = GeminiPromptBuilder::buildSurveyAnalysisPayload($stats);
 
                 $ch = curl_init($url);
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_POST, true);
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData));
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData, JSON_UNESCAPED_UNICODE));
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                    'Content-Type: application/json'
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
                 ]);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 12);
                 
@@ -412,10 +412,13 @@ Resultados de la encuesta:\n" . $context;
                 curl_close($ch);
 
                 if ($httpCode === 200) {
-                    $resDecoded = json_decode($response, true);
+                    $resDecoded = json_decode((string) $response, true);
                     $aiText = $resDecoded['candidates'][0]['content']['parts'][0]['text'] ?? '';
-                    $parsed = json_decode(trim($aiText), true);
-                    if ($parsed && isset($parsed['resumen'], $parsed['alertas'], $parsed['oportunidades'])) {
+                    $parsed = GeminiPromptBuilder::normalizeAnalysisResponse(
+                        json_decode(trim((string) $aiText), true),
+                        ['alertas', 'oportunidades']
+                    );
+                    if ($parsed !== null) {
                         $this->sendJson(['success' => true, 'analysis' => $parsed]);
                         return;
                     }
@@ -438,9 +441,17 @@ Resultados de la encuesta:\n" . $context;
             ];
 
             $this->sendJson(['success' => true, 'analysis' => $simulatedAnalysis]);
+        } catch (\InvalidArgumentException | \DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleServerError($e);
         }
+    }
+
+    private function handleServerError(\Throwable $e): void {
+        error_log('[EncuestaController] ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+        $message = Config::isDebug() ? $e->getMessage() : 'Ocurrió un error interno del servidor.';
+        $this->sendJson(['success' => false, 'error' => $message], 500);
     }
 
     private function sendJson(array $data, int $statusCode = 200): void {

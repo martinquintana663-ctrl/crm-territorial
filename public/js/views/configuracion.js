@@ -6,6 +6,12 @@ import { Pagination } from '../components/pagination.js';
 
 import { apiBase } from '../config.js';
 
+function canManageConfig(userObj = store.getState().user) {
+    if (!userObj) return false;
+    if (parseInt(userObj.rol_id, 10) === 1) return true;
+    return Array.isArray(userObj.permisos) && userObj.permisos.includes('configuracion.gestionar');
+}
+
 export async function render(container) {
     const { user } = store.getState();
 
@@ -15,78 +21,6 @@ export async function render(container) {
     }
 
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="globe"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">${user.organizacion}</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="map-pin" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>${user.sede || 'Sede Central'}
-                </p>
-
-                <!-- Sidebar navigation menu -->
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/inicio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="home"></i>
-                        <span>Inicio</span>
-                    </a>
-                    <a href="/dashboard" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="layout-dashboard"></i>
-                        <span>Dashboard / Métricas</span>
-                    </a>
-                    <a href="/territorio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="map"></i>
-                        <span>Territorio</span>
-                    </a>
-                    <a href="/personas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="users"></i>
-                        <span>Personas</span>
-                    </a>
-                    <a href="/habitantes" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="file-spreadsheet"></i>
-                        <span>Habitantes (Padrón)</span>
-                    </a>
-                    <a href="/punteros" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="shield"></i>
-                        <span>Punteros Políticos</span>
-                    </a>
-</a>
-                    <a href="/gestiones" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="activity"></i>
-                        <span>Gestiones</span>
-                    </a>
-                    
-                    <a href="/configuracion" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="sliders"></i>
-                        <span>Configuración</span>
-                    </a>
-                    <a href="/agenda" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="calendar"></i>
-                        <span>Agenda y Actividades</span>
-                    </a>
-                    <a href="/encuestas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="bar-chart-3"></i>
-                        <span>Encuestas y Sondeos</span>
-                    </a>
-                    <a href="/campanas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="flag"></i>
-                        <span>Campañas Políticas</span>
-                    </a>
-                </nav>
-
-                <!-- Sidebar Footer User Profile -->
-                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: auto; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px;">
-                        <div style="font-weight: 600; font-size: 14px; text-overflow: ellipsis; overflow: hidden;">${user.nombre} ${user.apellido}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-family: 'Outfit';">${user.rol}</div>
-                    </div>
-                    <button id="logout-btn" class="toast-close" style="width: 32px; height: 32px; flex-shrink: 0;" title="Cerrar Sesión">
-                        <i data-lucide="log-out" style="color: var(--danger);"></i>
-                    </button>
-                </div>
-            </aside>
 
             <!-- Main Content Panel -->
             <main class="main-content">
@@ -125,10 +59,12 @@ export async function render(container) {
                             <i data-lucide="list-checks" style="color:var(--primary); width:20px; height:20px;"></i>
                             Catálogo de Asistencias
                         </h3>
+                        ${canManageConfig(user) ? `
                         <button id="btn-add-tipo" class="btn btn-primary" style="display: flex; align-items: center; gap: 8px;">
                             <i data-lucide="plus" style="width: 16px; height: 16px;"></i>
                             Nuevo Tipo de Asistencia
                         </button>
+                        ` : ''}
                     </div>
 
                     <div class="glass-card" style="padding: 0; overflow: hidden;">
@@ -328,13 +264,11 @@ export async function render(container) {
                 </div>
 
             </main>
-        </div>
     `;
 
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ node: container });
 
     // Attach listeners
-    document.getElementById('logout-btn').addEventListener('click', handleLogout);
     
     // Initialize paginators
     if (!tiposPagination) {
@@ -505,16 +439,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
-                    const params = new URLSearchParams();
-                    params.append('estado', newStatus);
-
                     const res = await fetch(`${apiBase}/tenant/usuarios/${id}/estado`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ estado: newStatus })
                     });
 
                     const json = await res.json();
@@ -624,22 +555,23 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const data = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('nombre', data.nombre);
-                    params.append('apellido', data.apellido);
-                    params.append('email', data.email);
-                    if (data.usuario) params.append('usuario', data.usuario);
-                    params.append('password', data.password);
-                    params.append('rol_id', data.rolId);
-                    params.append('sede_id', data.sedeId);
+                    const payload = {
+                        nombre: data.nombre,
+                        apellido: data.apellido,
+                        email: data.email,
+                        password: data.password,
+                        rol_id: data.rolId,
+                        sede_id: data.sedeId
+                    };
+                    if (data.usuario) payload.usuario = data.usuario;
 
                     const res = await fetch(`${apiBase}/tenant/usuarios`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify(payload)
                     });
 
                     const json = await res.json();
@@ -749,21 +681,20 @@ export async function render(container) {
                 if (result.isConfirmed) {
                     const data = result.value;
                     try {
-                        const params = new URLSearchParams();
-                        params.append('nombre', data.nombre);
-                        params.append('apellido', data.apellido);
-                        params.append('email', data.email);
-                        params.append('usuario', data.usuario);
-                        params.append('rol_id', data.rolId);
-                        params.append('sede_id', data.sedeId);
-
                         const response = await fetch(`${apiBase}/tenant/usuarios/${id}`, {
                             method: 'PUT',
                             headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'Content-Type': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
                             },
-                            body: params
+                            body: JSON.stringify({
+                                nombre: data.nombre,
+                                apellido: data.apellido,
+                                email: data.email,
+                                usuario: data.usuario,
+                                rol_id: data.rolId,
+                                sede_id: data.sedeId
+                            })
                         });
 
                         const jsonRes = await response.json();
@@ -815,16 +746,13 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const tempPassword = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('password', tempPassword);
-
                     const res = await fetch(`${apiBase}/tenant/usuarios/${id}/reset-password`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ password: tempPassword })
                     });
 
                     const json = await res.json();
@@ -991,15 +919,14 @@ export async function render(container) {
                         if (!newRoleName) return;
 
                         // Create new role
-                        const createParams = new URLSearchParams();
-                        createParams.append('nombre', newRoleName.trim());
-                        createParams.append('descripcion', `Rol personalizado para ${fullName}`);
-                        newPerms.forEach(pId => createParams.append('permisos[]', pId));
-
                         const createRes = await fetch(`${apiBase}/tenant/roles`, {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-                            body: createParams
+                            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            body: JSON.stringify({
+                                nombre: newRoleName.trim(),
+                                descripcion: `Rol personalizado para ${fullName}`,
+                                permisos: newPerms
+                            })
                         });
                         const createJson = await createRes.json();
 
@@ -1011,21 +938,22 @@ export async function render(container) {
                         const newRoleId = createJson.data.id;
 
                         // Assign new role to user
-                        const updateParams = new URLSearchParams();
                         const userRes = await fetch(`${apiBase}/tenant/usuarios/${userId}`);
                         const userJson = await userRes.json();
                         const u = userJson.data;
-                        updateParams.append('nombre', u.nombre);
-                        updateParams.append('apellido', u.apellido);
-                        updateParams.append('email', u.email);
-                        updateParams.append('usuario', u.usuario || u.email.split('@')[0]);
-                        updateParams.append('rol_id', newRoleId);
-                        if (u.sede_id) updateParams.append('sede_id', u.sede_id);
+                        const updatePayload = {
+                            nombre: u.nombre,
+                            apellido: u.apellido,
+                            email: u.email,
+                            usuario: u.usuario || u.email.split('@')[0],
+                            rol_id: newRoleId
+                        };
+                        if (u.sede_id) updatePayload.sede_id = u.sede_id;
 
                         const assignRes = await fetch(`${apiBase}/tenant/usuarios/${userId}`, {
                             method: 'PUT',
-                            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-                            body: updateParams
+                            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            body: JSON.stringify(updatePayload)
                         });
                         const assignJson = await assignRes.json();
 
@@ -1037,15 +965,14 @@ export async function render(container) {
                         }
                     } else {
                         // Only member — update role directly
-                        const params = new URLSearchParams();
-                        params.append('nombre', roleData.nombre);
-                        params.append('descripcion', roleData.descripcion || '');
-                        newPerms.forEach(pId => params.append('permisos[]', pId));
-
                         const res = await fetch(`${apiBase}/tenant/roles/${rolId}`, {
                             method: 'PUT',
-                            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-                            body: params
+                            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            body: JSON.stringify({
+                                nombre: roleData.nombre,
+                                descripcion: roleData.descripcion || '',
+                                permisos: newPerms
+                            })
                         });
                         const json = await res.json();
 
@@ -1275,18 +1202,17 @@ export async function render(container) {
                 if (result.isConfirmed) {
                     const data = result.value;
                     try {
-                        const params = new URLSearchParams();
-                        params.append('nombre', data.nombre);
-                        params.append('descripcion', data.descripcion);
-                        data.permisos.forEach(pId => params.append('permisos[]', pId));
-
                         const res = await fetch(`${apiBase}/tenant/roles`, {
                             method: 'POST',
                             headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'Content-Type': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
                             },
-                            body: params
+                            body: JSON.stringify({
+                                nombre: data.nombre,
+                                descripcion: data.descripcion,
+                                permisos: data.permisos
+                            })
                         });
 
                         const json = await res.json();
@@ -1438,18 +1364,17 @@ export async function render(container) {
                 if (result.isConfirmed) {
                     const data = result.value;
                     try {
-                        const params = new URLSearchParams();
-                        params.append('nombre', data.nombre);
-                        params.append('descripcion', data.descripcion);
-                        data.permisos.forEach(pId => params.append('permisos[]', pId));
-
                         const res = await fetch(`${apiBase}/tenant/roles/${id}`, {
                             method: 'PUT',
                             headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'Content-Type': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
                             },
-                            body: params
+                            body: JSON.stringify({
+                                nombre: data.nombre,
+                                descripcion: data.descripcion,
+                                permisos: data.permisos
+                            })
                         });
 
                         const json = await res.json();
@@ -1526,31 +1451,12 @@ export async function render(container) {
     
  
     // Add button click listeners
-    document.getElementById('btn-add-tipo').addEventListener('click', handleCreateModal);
+    const btnAddTipo = document.getElementById('btn-add-tipo');
+    if (btnAddTipo) btnAddTipo.addEventListener('click', handleCreateModal);
     
 }
 
 // Sidebar handle logout
-async function handleLogout() {
-    try {
-        const response = await fetch(`${apiBase}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-        const data = await response.json();
-        if (data.success) {
-            toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
-        } else {
-            toast.error('Error', 'No se pudo cerrar la sesión.');
-        }
-    } catch (err) {
-        console.error(err);
-        toast.error('Error', 'Error de red.');
-    }
-}
 
 // Highlight active plan and render the banner
 function renderCurrentPlanBanner(planId) {
@@ -1670,6 +1576,7 @@ function renderTiposTable(list) {
     tiposPagination.setTotalItems(list.length);
     const paginated = tiposPagination.getCurrentPageData(list);
 
+    const canManage = canManageConfig();
     tbody.innerHTML = '';
     paginated.forEach(t => {
         const isGlobal = t.organizacion_id === null;
@@ -1678,9 +1585,12 @@ function renderTiposTable(list) {
             : `<span style="background: var(--primary-soft); color: var(--primary); font-size:11px; font-weight:600; padding:2px 8px; border-radius:4px; border:1px solid var(--primary-soft); text-transform:uppercase;">Personalizado</span>`;
 
         let actionButtons = '';
-        if (isGlobal) {
+        if (isGlobal || !canManage) {
+            const lockTitle = isGlobal
+                ? 'Los tipos de asistencia globales no se pueden modificar'
+                : 'Sin permisos para modificar tipos de asistencia';
             actionButtons = `
-                <div style="display:flex; justify-content:center; align-items:center; gap:8px; color:var(--text-muted);" title="Los tipos de asistencia globales no se pueden modificar">
+                <div style="display:flex; justify-content:center; align-items:center; gap:8px; color:var(--text-muted);" title="${lockTitle}">
                     <i data-lucide="lock" style="width: 16px; height: 16px;"></i>
                     <span style="font-size:11px;">Lectura</span>
                 </div>
@@ -1766,18 +1676,17 @@ function handleCreateModal() {
         if (result.isConfirmed) {
             const { nombre, descripcion, plantilla } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('nombre', nombre);
-                params.append('descripcion', descripcion);
-                params.append('plantilla_nota_pedido', plantilla);
-
                 const res = await fetch(`${apiBase}/social/tipos-gestion`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({
+                        nombre,
+                        descripcion,
+                        plantilla_nota_pedido: plantilla
+                    })
                 });
 
                 const json = await res.json();
@@ -1842,18 +1751,17 @@ function handleEditModal(id) {
         if (result.isConfirmed) {
             const { nombre, descripcion, plantilla } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('nombre', nombre);
-                params.append('descripcion', descripcion);
-                params.append('plantilla_nota_pedido', plantilla);
-
                 const res = await fetch(`${apiBase}/social/tipos-gestion/${id}`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({
+                        nombre,
+                        descripcion,
+                        plantilla_nota_pedido: plantilla
+                    })
                 });
 
                 const json = await res.json();
@@ -2029,16 +1937,13 @@ async function handleDemotePuntero(id) {
     }).then(async (result) => {
         if (result.isConfirmed) {
             try {
-                const params = new URLSearchParams();
-                params.append('es_puntero', 0);
-
                 const res = await fetch(`${apiBase}/social/personas/${id}/rol-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ es_puntero: 0 })
                 });
 
                 const json = await res.json();
@@ -2178,16 +2083,13 @@ async function handlePromotePunteroModal() {
         if (result.isConfirmed) {
             const { id } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('es_puntero', 1);
-
                 const resPromote = await fetch(`${apiBase}/social/personas/${id}/rol-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ es_puntero: 1 })
                 });
 
                 const jsonPromote = await resPromote.json();
@@ -2333,16 +2235,13 @@ async function handleLinkVotantePunteroModal(punteroId, punteroName) {
         if (result.isConfirmed) {
             const { personaId } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('puntero_id', punteroId);
-
                 const res = await fetch(`${apiBase}/social/personas/${personaId}/asignar-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ puntero_id: punteroId })
                 });
 
                 const json = await res.json();
@@ -2450,16 +2349,13 @@ async function handleShowVotantesPunteroModal(punteroId, punteroName) {
                         }).then(async (innerResult) => {
                             if (innerResult.isConfirmed) {
                                 try {
-                                    const params = new URLSearchParams();
-                                    params.append('puntero_id', '');
-
                                     const resUnlink = await fetch(`${apiBase}/social/personas/${voterId}/asignar-puntero`, {
                                         method: 'POST',
                                         headers: {
-                                            'Content-Type': 'application/x-www-form-urlencoded',
+                                            'Content-Type': 'application/json',
                                             'X-Requested-With': 'XMLHttpRequest'
                                         },
-                                        body: params
+                                        body: JSON.stringify({ puntero_id: '' })
                                     });
 
                                     const jsonUnlink = await resUnlink.json();

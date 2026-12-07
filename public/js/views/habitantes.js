@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -14,78 +15,6 @@ export async function render(container) {
     }
 
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="globe"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">${user.organizacion}</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="map-pin" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>${user.sede || 'Sede Central'}
-                </p>
-
-                <!-- Navigation menu -->
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/inicio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="home"></i>
-                        <span>Inicio</span>
-                    </a>
-                    <a href="/dashboard" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="layout-dashboard"></i>
-                        <span>Dashboard / Métricas</span>
-                    </a>
-                    <a href="/territorio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="map"></i>
-                        <span>Territorio</span>
-                    </a>
-                    <a href="/personas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="users"></i>
-                        <span>Personas</span>
-                    </a>
-                    <a href="/habitantes" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="file-spreadsheet"></i>
-                        <span>Habitantes (Padrón)</span>
-                    </a>
-                    <a href="/punteros" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="shield"></i>
-                        <span>Punteros Políticos</span>
-                    </a>
-</a>
-                    <a href="/gestiones" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="activity"></i>
-                        <span>Gestiones</span>
-                    </a>
-                    
-                    <a href="/configuracion" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="sliders"></i>
-                        <span>Configuración</span>
-                    </a>
-                    <a href="/agenda" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="calendar"></i>
-                        <span>Agenda y Actividades</span>
-                    </a>
-                    <a href="/encuestas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="bar-chart-3"></i>
-                        <span>Encuestas y Sondeos</span>
-                    </a>
-                    <a href="/campanas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="flag"></i>
-                        <span>Campañas Políticas</span>
-                    </a>
-                </nav>
-
-                <!-- Sidebar Footer -->
-                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: auto; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px;">
-                        <div style="font-weight: 600; font-size: 14px; text-overflow: ellipsis; overflow: hidden;">${user.nombre} ${user.apellido}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-family: 'Outfit';">${user.rol}</div>
-                    </div>
-                    <button id="logout-btn" class="toast-close" style="width: 32px; height: 32px; flex-shrink: 0;" title="Cerrar Sesión">
-                        <i data-lucide="log-out" style="color: var(--danger);"></i>
-                    </button>
-                </div>
-            </aside>
 
             <!-- Main Content -->
             <main class="main-content">
@@ -265,11 +194,10 @@ export async function render(container) {
                     </div>
                 </div>
             </main>
-        </div>
     `;
 
     if (window.lucide) {
-        window.lucide.createIcons();
+        window.lucide.createIcons({ node: container });
     }
 
     // Attach listeners
@@ -293,7 +221,6 @@ export async function render(container) {
     });
 
     document.getElementById('download-template-btn').addEventListener('click', downloadTemplate);
-    document.getElementById('logout-btn').addEventListener('click', handleLogout);
     document.getElementById('refresh-historial-btn').addEventListener('click', loadHistorialPadrones);
     loadHistorialPadrones();
 }
@@ -361,20 +288,19 @@ async function uploadChunk(chunkBlob, localidadVal, skipGeocoding, chunkIndex, i
 }
 
 async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sobreescribirDomicilios, totalFilas) {
-    const params = new URLSearchParams();
-    params.append('localidad', localidadVal);
-    params.append('nombre_archivo', nombreArchivo);
-    params.append('alcance', alcance);
-    params.append('sobreescribir_domicilios', sobreescribirDomicilios ? '1' : '0');
-    params.append('total_filas', String(totalFilas));
-
     const response = await fetch(`${apiBase}/social/importar-padron/iniciar`, {
         method: 'POST',
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest'
         },
-        body: params
+        body: JSON.stringify({
+            localidad: localidadVal,
+            nombre_archivo: nombreArchivo,
+            alcance,
+            sobreescribir_domicilios: sobreescribirDomicilios ? 1 : 0,
+            total_filas: totalFilas
+        })
     });
 
     const json = await response.json();
@@ -385,17 +311,16 @@ async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sob
 }
 
 async function finalizarImportacionBatch(importacionId, estado = 'completado') {
-    const params = new URLSearchParams();
-    params.append('importacion_id', String(importacionId));
-    params.append('estado', estado);
-
     const response = await fetch(`${apiBase}/social/importar-padron/finalizar`, {
         method: 'POST',
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest'
         },
-        body: params
+        body: JSON.stringify({
+            importacion_id: importacionId,
+            estado
+        })
     });
 
     const json = await response.json();
@@ -423,15 +348,15 @@ async function loadHistorialPadrones() {
             const estadoColor = item.estado === 'completado' ? 'var(--primary)' : (item.estado === 'error' ? 'var(--danger)' : 'var(--warning)');
             return `
                 <tr style="border-bottom: 1px solid var(--border-color);">
-                    <td style="padding: 10px 12px; white-space: nowrap;">${fecha}</td>
-                    <td style="padding: 10px 12px;">${item.localidad}</td>
-                    <td style="padding: 10px 12px; color: var(--text-secondary);">${item.nombre_archivo}</td>
-                    <td style="padding: 10px 12px;">${modo}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--primary);">${item.importados}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--warning);">${item.actualizados}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--accent);">${item.domicilios_protegidos}</td>
-                    <td style="padding: 10px 12px; text-align: center; font-weight: 600;">${item.bajas}</td>
-                    <td style="padding: 10px 12px; text-align: center; color: ${estadoColor}; text-transform: uppercase; font-size: 11px; font-weight: 700;">${item.estado}</td>
+                    <td style="padding: 10px 12px; white-space: nowrap;">${escapeHtml(fecha)}</td>
+                    <td style="padding: 10px 12px;">${escapeHtml(item.localidad)}</td>
+                    <td style="padding: 10px 12px; color: var(--text-secondary);">${escapeHtml(item.nombre_archivo)}</td>
+                    <td style="padding: 10px 12px;">${escapeHtml(modo)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--primary);">${escapeHtml(item.importados)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--warning);">${escapeHtml(item.actualizados)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600; color: var(--accent);">${escapeHtml(item.domicilios_protegidos)}</td>
+                    <td style="padding: 10px 12px; text-align: center; font-weight: 600;">${escapeHtml(item.bajas)}</td>
+                    <td style="padding: 10px 12px; text-align: center; color: ${estadoColor}; text-transform: uppercase; font-size: 11px; font-weight: 700;">${escapeHtml(item.estado)}</td>
                 </tr>
             `;
         }).join('');
@@ -573,7 +498,7 @@ async function handleFormSubmit(e) {
         logContainer.style.display = 'flex';
 
         if (totalErrors > 0 && allErrorDetails.length > 0) {
-            errorBox.innerHTML = '<strong>Detalle de errores detectados:</strong><br>' + allErrorDetails.slice(0, 50).join('<br>');
+            errorBox.innerHTML = '<strong>Detalle de errores detectados:</strong><br>' + allErrorDetails.slice(0, 50).map(escapeHtml).join('<br>');
             errorBox.style.display = 'block';
         }
 
@@ -608,25 +533,3 @@ function downloadTemplate() {
     document.body.removeChild(link);
 }
 
-async function handleLogout() {
-    try {
-        const response = await fetch(`${apiBase}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
-        } else {
-            toast.error('Error', 'Ocurrió un error al cerrar la sesión.');
-        }
-    } catch (error) {
-        console.error('Logout error:', error);
-        toast.error('Error', 'No pudimos conectarnos al servidor.');
-    }
-}

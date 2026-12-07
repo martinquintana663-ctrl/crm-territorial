@@ -83,7 +83,7 @@ class FamiliaRepository extends BaseRepository {
         // 1. Ensure family belongs to tenant
         $familia = $this->findById($familiaId);
         if (!$familia) {
-            throw new Exception("El grupo familiar no existe o no tiene acceso.");
+            throw new \DomainException("El grupo familiar no existe o no tiene acceso.");
         }
 
         // 2. Ensure persona belongs to tenant
@@ -91,7 +91,7 @@ class FamiliaRepository extends BaseRepository {
         $stmtPers->execute([$personaId]);
         $persOrg = $stmtPers->fetchColumn();
         if ($persOrg === false || (int)$persOrg !== $tenantId) {
-            throw new Exception("La persona seleccionada no existe o no tiene acceso.");
+            throw new \DomainException("La persona seleccionada no existe o no tiene acceso.");
         }
 
         // 3. Check if relationship already exists
@@ -101,7 +101,7 @@ class FamiliaRepository extends BaseRepository {
         ");
         $stmtCheck->execute([$familiaId, $personaId]);
         if ((int)$stmtCheck->fetchColumn() > 0) {
-            throw new Exception("Esta persona ya está registrada en este grupo familiar.");
+            throw new \DomainException("Esta persona ya está registrada en este grupo familiar.");
         }
 
         // 4. Check if persona is already in another family (business rule: 1 family per person)
@@ -110,7 +110,7 @@ class FamiliaRepository extends BaseRepository {
         ");
         $stmtCheckOther->execute([$personaId]);
         if ((int)$stmtCheckOther->fetchColumn() > 0) {
-            throw new Exception("La persona ya pertenece a otro grupo familiar.");
+            throw new \DomainException("La persona ya pertenece a otro grupo familiar.");
         }
 
         // 5. Insert relationship
@@ -130,7 +130,7 @@ class FamiliaRepository extends BaseRepository {
         // Ensure family belongs to tenant
         $familia = $this->findById($familiaId);
         if (!$familia) {
-            throw new Exception("Acceso denegado o grupo familiar inexistente.");
+            throw new \DomainException("Acceso denegado o grupo familiar inexistente.");
         }
 
         // Ensure persona belongs to tenant
@@ -138,7 +138,7 @@ class FamiliaRepository extends BaseRepository {
         $stmtPers->execute([$personaId]);
         $persOrg = $stmtPers->fetchColumn();
         if ($persOrg === false || (int)$persOrg !== $tenantId) {
-            throw new Exception("Acceso denegado o persona inexistente.");
+            throw new \DomainException("Acceso denegado o persona inexistente.");
         }
 
         $stmt = $this->db->prepare("

@@ -4,8 +4,11 @@ namespace App\Modules\Social\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\SecretCipher;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\AI\IAQuotaService;
 use Exception;
 
 class ChatIAController {
@@ -43,7 +46,7 @@ class ChatIAController {
             $orgSettings = $stmtOrg->fetch(\PDO::FETCH_ASSOC);
 
             $dailyLimit  = (int)($orgSettings['ia_daily_limit'] ?? 0);
-            $orgApiKey   = $orgSettings['gemini_api_key'] ?? null;
+            $orgApiKey   = SecretCipher::decrypt($orgSettings['gemini_api_key'] ?? null);
 
             // 0 = IA explicitly disabled for this organization
             if ($dailyLimit === 0) {
@@ -56,7 +59,8 @@ class ChatIAController {
             }
 
             // --- Daily rate limit check ---
-            $usageCheck   = $this->checkAndIncrementUsage($db, $tenantId, $userId, $dailyLimit);
+            $quotaService  = new IAQuotaService($db);
+            $usageCheck    = $quotaService->consume($tenantId, $userId, $dailyLimit);
             $quotaExceeded = !$usageCheck['allowed'];
 
             // Compile system metrics for context
@@ -164,7 +168,7 @@ class ChatIAController {
 
             if (!empty($apiKey) && !$quotaExceeded) {
                 // Call Google Gemini API
-                $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
+                $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
                 
                 $systemInstruction = "Sos un asesor político y social experto de Argentina. Ayudás al administrador del CRM territorial, llamado " . $user['nombre'] . " " . $user['apellido'] . ", a optimizar la gestión de recursos, asistencia social y estrategia electoral.
 Usá tono cercano, profesional y motivador (hablale de 'vos', con naturalidad, estilo argentino/rioplatense pero educado, sin exagerar). 
@@ -188,7 +192,8 @@ Aquí tenés los datos actuales del sistema:\n" . $context;
                 curl_setopt($ch, CURLOPT_POST, true);
                 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData));
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                    'Content-Type: application/json'
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
                 ]);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 10);
                 
@@ -229,39 +234,8 @@ Aquí tenés los datos actuales del sistema:\n" . $context;
             ]);
 
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ChatIAController'), 500);
         }
-    }
-
-    /**
-     * Check daily AI usage for a user and increment if allowed.
-     * Uses INSERT ... ON DUPLICATE KEY UPDATE for atomicity.
-     * Returns ['allowed' => bool, 'used' => int].
-     */
-    private function checkAndIncrementUsage(\PDO $db, int $tenantId, int $userId, int $limit): array {
-        $today = date('Y-m-d');
-
-        // Get current usage
-        $stmt = $db->prepare("
-            SELECT requests_hoy FROM ia_usage_diario
-            WHERE usuario_id = ? AND fecha = ?
-        ");
-        $stmt->execute([$userId, $today]);
-        $current = (int)($stmt->fetchColumn() ?: 0);
-
-        if ($current >= $limit) {
-            return ['allowed' => false, 'used' => $current];
-        }
-
-        // Atomic increment (safe with concurrent requests)
-        $stmt = $db->prepare("
-            INSERT INTO ia_usage_diario (organizacion_id, usuario_id, fecha, requests_hoy)
-            VALUES (?, ?, ?, 1)
-            ON DUPLICATE KEY UPDATE requests_hoy = requests_hoy + 1
-        ");
-        $stmt->execute([$tenantId, $userId, $today]);
-
-        return ['allowed' => true, 'used' => $current + 1];
     }
 
     private function getSimulatedResponse(string $message, string $userName, int $totalPersonas, int $totalPunteros, int $totalAsistidos, int $totalGestiones, array $gestionesEstado, array $topDemandas, array $circuitos, array $barrios): string {
@@ -397,28 +371,20 @@ Contame en qué aspecto de estos datos te gustaría profundizar o qué estrategi
             $stmtOrg = $db->prepare("SELECT ia_daily_limit FROM organizaciones WHERE id = ?");
             $stmtOrg->execute([$tenantId]);
             $dailyLimit = (int)($stmtOrg->fetchColumn() ?? 0);
-            $iaEnabled  = $dailyLimit > 0;
 
-            $used = 0;
-            if ($iaEnabled) {
-                $stmt = $db->prepare("
-                    SELECT requests_hoy FROM ia_usage_diario
-                    WHERE usuario_id = ? AND fecha = ?
-                ");
-                $stmt->execute([$userId, $today]);
-                $used = (int)($stmt->fetchColumn() ?: 0);
-            }
+            $quotaService = new IAQuotaService($db);
+            $status = $quotaService->getStatus($tenantId, $userId, $dailyLimit, $today);
 
             $this->sendJson([
                 'success'    => true,
-                'ia_enabled' => $iaEnabled,
-                'used'       => $used,
-                'limit'      => $dailyLimit,
-                'remaining'  => $iaEnabled ? max(0, $dailyLimit - $used) : 0,
+                'ia_enabled' => $status['enabled'],
+                'used'       => $status['used'],
+                'limit'      => $status['limit'],
+                'remaining'  => $status['remaining'],
                 'fecha'      => $today,
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ChatIAController'), 500);
         }
     }
 

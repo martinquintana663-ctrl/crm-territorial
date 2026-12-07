@@ -2,32 +2,37 @@
 
 import { store } from './store.js';
 import { toast } from './components/toast.js';
+import { renderSidebarMarkup, bindSidebarEvents, updateSidebarActive } from './components/sidebar.js';
 import { basePath, apiBase } from './config.js';
 
 const routes = {
-    '/login': { view: 'login', title: 'Iniciar Sesión - CRM Territorial', requiresAuth: false },
-    '/inicio': { view: 'inicio', title: 'Inicio - CRM Territorial', requiresAuth: true },
-    '/dashboard': { view: 'dashboard', title: 'Dashboard - CRM Territorial', requiresAuth: true },
-    '/territorio': { view: 'territorio', title: 'Gestión Territorial - CRM Territorial', requiresAuth: true, permission: 'personas.ver', plan: 2 },
-    '/personas': { view: 'personas', title: 'Ficha del Ciudadano - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/gestiones': { view: 'gestiones', title: 'Gestión de Asistencia - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver' },
-    '/gestion-detalle': { view: 'gestion-detalle', title: 'Detalle de Gestión - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver' },
-    '/usuarios': { view: 'configuracion', title: 'Administración de Usuarios - CRM Territorial', requiresAuth: true, permission: 'usuarios.ver' },
-    '/habitantes': { view: 'habitantes', title: 'Importación de Padrón - CRM Territorial', requiresAuth: true, superadminOnly: true },
-    '/configuracion': { view: 'configuracion', title: 'Configuración - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true },
-    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/punteros': { view: 'punteros', title: 'Punteros Políticos - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/puntero-detalle': { view: 'puntero-detalle', title: 'Detalle de Puntero - CRM Territorial', requiresAuth: true, permission: 'personas.ver' },
-    '/responder-encuesta': { view: 'responder-encuesta', title: 'Responder Encuesta - CRM Territorial', requiresAuth: false },
-    '/superadmin': { view: 'superadmin', title: 'Superadministración - CRM Territorial', requiresAuth: true, superadminOnly: true }
+    '/login': { view: 'login', title: 'Iniciar Sesión - CRM Territorial', requiresAuth: false, shell: 'none' },
+    '/inicio': { view: 'inicio', title: 'Inicio - CRM Territorial', requiresAuth: true, shell: 'tenant' },
+    '/dashboard': { view: 'dashboard', title: 'Dashboard - CRM Territorial', requiresAuth: true, shell: 'tenant' },
+    '/territorio': { view: 'territorio', title: 'Gestión Territorial - CRM Territorial', requiresAuth: true, permission: 'personas.ver', plan: 2, shell: 'tenant' },
+    '/personas': { view: 'personas', title: 'Ficha del Ciudadano - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/gestiones': { view: 'gestiones', title: 'Gestión de Asistencia - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', shell: 'tenant' },
+    '/gestion-detalle': { view: 'gestion-detalle', title: 'Detalle de Gestión - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', shell: 'none' },
+    '/usuarios': { view: 'configuracion', title: 'Administración de Usuarios - CRM Territorial', requiresAuth: true, permission: 'usuarios.ver', shell: 'tenant' },
+    '/habitantes': { view: 'habitantes', title: 'Importación de Padrón - CRM Territorial', requiresAuth: true, superadminOnly: true, shell: 'tenant' },
+    '/configuracion': { view: 'configuracion', title: 'Configuración - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true, permission: 'agenda.ver', shell: 'tenant' },
+    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'encuestas.ver', shell: 'tenant' },
+    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'campanas.ver', shell: 'tenant' },
+    '/punteros': { view: 'punteros', title: 'Punteros Políticos - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/puntero-detalle': { view: 'puntero-detalle', title: 'Detalle de Puntero - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/responder-encuesta': { view: 'responder-encuesta', title: 'Responder Encuesta - CRM Territorial', requiresAuth: false, shell: 'none' },
+    '/superadmin': { view: 'superadmin', title: 'Superadministración - CRM Territorial', requiresAuth: true, superadminOnly: true, shell: 'superadmin' }
 };
 
 class Router {
     constructor() {
         this.appRoot = null;
         this.currentView = null;
+        this.activeShellMode = 'none';
+        this.activeShellUserKey = null;
+        this.sidebarEl = null;
+        this.viewSlot = null;
     }
 
     init() {
@@ -157,18 +162,67 @@ class Router {
         document.title = route.title;
         this.currentView = route.view;
 
-        await this.renderView(route.view);
+        await this.renderView(route);
     }
 
-    async renderView(viewName) {
-        this.appRoot.classList.remove('view-enter');
-        
-        this.appRoot.innerHTML = `
+    resetShell() {
+        this.activeShellMode = 'none';
+        this.activeShellUserKey = null;
+        this.sidebarEl = null;
+        this.viewSlot = null;
+    }
+
+    ensureShell(mode) {
+        if (mode === 'none') {
+            this.resetShell();
+            return this.appRoot;
+        }
+
+        const { user } = store.getState();
+        const userKey = user
+            ? `${user.id ?? ''}:${user.rol_id ?? ''}:${user.plan_id ?? ''}:${user.organizacion ?? ''}:${user.sede ?? ''}:${user.nombre ?? ''}:${user.apellido ?? ''}`
+            : '';
+
+        const needsMount =
+            this.activeShellMode !== mode ||
+            this.activeShellUserKey !== userKey ||
+            !this.viewSlot ||
+            !this.appRoot.contains(this.viewSlot);
+
+        if (needsMount) {
+            this.appRoot.classList.remove('view-enter');
+            this.appRoot.innerHTML = `
+                <div class="main-layout">
+                    ${renderSidebarMarkup(mode, user)}
+                    <div id="view-slot" class="view-slot"></div>
+                </div>
+            `;
+            this.sidebarEl = this.appRoot.querySelector('.sidebar');
+            this.viewSlot = this.appRoot.querySelector('#view-slot');
+            bindSidebarEvents(this.sidebarEl);
+            this.activeShellMode = mode;
+            this.activeShellUserKey = userKey;
+        }
+
+        return this.viewSlot;
+    }
+
+    async renderView(route) {
+        const viewName = route.view;
+        const shellMode = route.shell ?? (route.requiresAuth ? 'tenant' : 'none');
+        const mountTarget = this.ensureShell(shellMode);
+
+        mountTarget.classList.remove('view-enter');
+        mountTarget.innerHTML = `
             <div class="initial-loader">
                 <div class="loader-spinner"></div>
                 <p>Cargando vista...</p>
             </div>
         `;
+
+        if (shellMode !== 'none') {
+            updateSidebarActive(this.sidebarEl, viewName);
+        }
 
         try {
             if (window.themeManager && typeof window.themeManager.setLoginLock === 'function') {
@@ -177,153 +231,30 @@ class Router {
 
             // Lazy load the ES module for the specific view with cache-busting
             const module = await import(`./views/${viewName}.js?v=${new Date().getTime()}`);
-            await module.render(this.appRoot);
+            await module.render(mountTarget);
 
-            // Filter sidebar links based on permissions
-            this.filterSidebarLinks();
+            // Force reflow and apply fade/slide transition class to the view slot only
+            void mountTarget.offsetWidth;
+            mountTarget.classList.add('view-enter');
 
-            // Set up sidebar collapsing and state
-            this.setupSidebar();
-
-            // Force reflow and apply fade/slide transition class
-            void this.appRoot.offsetWidth;
-            this.appRoot.classList.add('view-enter');
-
-            // Highlight active navigation menu link dynamically
-            this.updateActiveSidebarLink(viewName);
+            if (shellMode !== 'none') {
+                updateSidebarActive(this.sidebarEl, viewName);
+            }
         } catch (error) {
             console.error(`Error loading view ${viewName}:`, error);
-            this.appRoot.innerHTML = `
+            mountTarget.innerHTML = `
                 <div style="padding: 40px; text-align: center; color: var(--danger);">
                     <i data-lucide="alert-triangle" style="width: 48px; height: 48px; margin-bottom: 16px;"></i>
                     <h2 style="font-family: 'Outfit'; margin-bottom: 8px;">Error de Carga</h2>
                     <p style="color: var(--text-secondary);">No pudimos inicializar la pantalla. Verificá tu conexión.</p>
                 </div>
             `;
-            if (window.lucide) window.lucide.createIcons();
+            if (window.lucide) window.lucide.createIcons({ node: mountTarget });
         }
-    }
-
-    updateActiveSidebarLink(viewName) {
-        const links = this.appRoot.querySelectorAll('.sidebar nav a');
-        links.forEach(link => {
-            const href = link.getAttribute('href');
-            // Support subfolder deployments under XAMPP and absolute links
-            const pathMatch = href === `/${viewName}` || 
-                              (basePath !== '' && href === `${basePath}/${viewName}`) ||
-                              (viewName === 'inicio' && (href === '/' || href === '/inicio' || (basePath !== '' && href === basePath))) ||
-                              (viewName === 'superadmin' && href === '/superadmin');
-            
-            if (pathMatch) {
-                link.classList.add('active');
-                link.style.background = '';
-                link.style.color = '';
-                link.style.borderColor = '';
-            } else {
-                link.classList.remove('active');
-            }
-        });
-    }
-
-    filterSidebarLinks() {
-        const { user } = store.getState();
-        if (!user) return;
-
-        const links = this.appRoot.querySelectorAll('.sidebar nav a');
-        links.forEach(link => {
-            let href = link.getAttribute('href');
-            // Strip basePath if present
-            if (basePath && href.startsWith(basePath)) {
-                href = href.substring(basePath.length);
-            }
-            if (href === '') href = '/';
-
-            // Find route in routes mapping
-            const route = routes[href];
-            if (route) {
-                const isSuperAdmin = parseInt(user.rol_id) === 1;
-
-                if (isSuperAdmin) {
-                    // SuperAdmin only sees /superadmin
-                    if (href !== '/superadmin') {
-                        link.style.display = 'none';
-                    }
-                } else {
-                    // Regular users don't see /superadmin
-                    if (route.superadminOnly) {
-                        link.style.display = 'none';
-                    } else if (route.permission && (!user.permisos || !user.permisos.includes(route.permission))) {
-                        link.style.display = 'none';
-                    } else if (route.plan && (user.plan_id ?? 1) < route.plan) {
-                        // Show locked icon instead of hiding — user knows the feature exists
-                        link.style.opacity = '0.45';
-                        link.style.cursor = 'not-allowed';
-                        link.style.pointerEvents = 'none';
-                        const lockIcon = document.createElement('i');
-                        lockIcon.setAttribute('data-lucide', 'lock');
-                        lockIcon.style.cssText = 'width:12px;height:12px;margin-left:auto;flex-shrink:0;';
-                        link.appendChild(lockIcon);
-                        if (window.lucide) window.lucide.createIcons({ node: link });
-                    }
-                }
-            }
-        });
-    }
-
-    setupSidebar() {
-        const sidebar = this.appRoot.querySelector('.sidebar');
-        if (!sidebar) return;
-
-        // Apply collapsed class if saved in localStorage
-        const isCollapsed = localStorage.getItem('sidebar-collapsed') === 'true';
-        if (isCollapsed) {
-            sidebar.classList.add('collapsed');
-        }
-
-        // Add toggle button to sidebar if not exists
-        let toggleBtn = sidebar.querySelector('#sidebar-toggle');
-        if (!toggleBtn) {
-            const brandLogo = sidebar.querySelector('.brand-logo');
-            if (brandLogo) {
-                // Let's create a wrapper container for brand logo and toggle button
-                const headerWrapper = document.createElement('div');
-                headerWrapper.style.cssText = 'display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; width: 100%; gap: 12px;';
-                
-                brandLogo.parentNode.insertBefore(headerWrapper, brandLogo);
-                headerWrapper.appendChild(brandLogo);
-                brandLogo.style.marginBottom = '0'; // reset margin
-                
-                toggleBtn = document.createElement('button');
-                toggleBtn.id = 'sidebar-toggle';
-                toggleBtn.className = 'btn btn-icon';
-                toggleBtn.style.cssText = 'background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; display: flex; align-items: center; justify-content: center;';
-                toggleBtn.innerHTML = `<i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-left'}" style="width: 20px; height: 20px;"></i>`;
-                
-                headerWrapper.appendChild(toggleBtn);
-            }
-        }
-
-        if (toggleBtn) {
-            toggleBtn.onclick = (e) => {
-                e.preventDefault();
-                const nowCollapsed = !sidebar.classList.contains('collapsed');
-                if (nowCollapsed) {
-                    sidebar.classList.add('collapsed');
-                    localStorage.setItem('sidebar-collapsed', 'true');
-                    toggleBtn.innerHTML = `<i data-lucide="chevron-right" style="width: 20px; height: 20px;"></i>`;
-                } else {
-                    sidebar.classList.remove('collapsed');
-                    localStorage.setItem('sidebar-collapsed', 'false');
-                    toggleBtn.innerHTML = `<i data-lucide="chevron-left" style="width: 20px; height: 20px;"></i>`;
-                }
-                if (window.lucide) window.lucide.createIcons({ node: toggleBtn });
-            };
-        }
-        
-        if (window.lucide) window.lucide.createIcons({ node: sidebar });
     }
 
     renderForcePasswordChange() {
+        this.resetShell();
         document.title = "Cambiar Contraseña - CRM Territorial";
         this.currentView = "force-password-change";
         
@@ -344,15 +275,32 @@ class Router {
                     <div class="glass-card">
                         <form id="force-password-form">
                             <div class="form-group">
+                                <label for="current-password" class="form-label">Contraseña Actual</label>
+                                <div class="input-container">
+                                    <input 
+                                        type="password" 
+                                        id="current-password" 
+                                        class="form-input" 
+                                        placeholder="Ingresá tu contraseña actual" 
+                                        required 
+                                        autocomplete="current-password"
+                                    >
+                                    <span class="input-icon">
+                                        <i data-lucide="key-round"></i>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
                                 <label for="new-password" class="form-label">Nueva Contraseña</label>
                                 <div class="input-container">
                                     <input 
                                         type="password" 
                                         id="new-password" 
                                         class="form-input" 
-                                        placeholder="Mínimo 6 caracteres" 
+                                        placeholder="Mínimo 10 caracteres" 
                                         required 
-                                        minlength="6"
+                                        minlength="10"
                                         autocomplete="new-password"
                                     >
                                     <span class="input-icon">
@@ -368,9 +316,9 @@ class Router {
                                         type="password" 
                                         id="confirm-password" 
                                         class="form-input" 
-                                        placeholder="Repetir nueva contraseña" 
+                                        placeholder="Repetir nueva contraseña (mínimo 10 caracteres)" 
                                         required 
-                                        minlength="6"
+                                        minlength="10"
                                         autocomplete="new-password"
                                     >
                                     <span class="input-icon">
@@ -416,11 +364,14 @@ class Router {
             try {
                 const response = await fetch(`${apiBase}/auth/logout`, {
                     method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
                 });
                 const data = await response.json();
                 if (data.success) {
-                    store.clearUser();
+                    store.clearUser({ clearOffline: true });
                 }
             } catch (err) {
                 console.error(err);
@@ -430,16 +381,22 @@ class Router {
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const currentPassword = document.getElementById('current-password').value;
             const password = document.getElementById('new-password').value;
             const confirm = document.getElementById('confirm-password').value;
+
+            if (!currentPassword) {
+                toast.error('Error', 'Debés ingresar tu contraseña actual.');
+                return;
+            }
 
             if (password !== confirm) {
                 toast.error('Error', 'Las contraseñas no coinciden.');
                 return;
             }
 
-            if (password.length < 6) {
-                toast.error('Error', 'La contraseña debe tener al menos 6 caracteres.');
+            if (password.length < 10) {
+                toast.error('Error', 'La contraseña debe tener al menos 10 caracteres.');
                 return;
             }
 
@@ -447,21 +404,22 @@ class Router {
             submitBtn.innerHTML = `<div class="btn-spinner"></div> Actualizando...`;
 
             try {
-                const params = new URLSearchParams();
-                params.append('password', password);
-
                 const response = await fetch(`${apiBase}/auth/change-password`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({
+                        current_password: currentPassword,
+                        password
+                    })
                 });
 
                 const data = await response.json();
 
                 if (data.success) {
+                    if (data.csrf_token) store.setCsrfToken(data.csrf_token);
                     toast.success('¡�?xito!', 'Tu contraseña ha sido actualizada.');
                     
                     // Update user state in store: set debe_cambiar_password = 0
@@ -494,6 +452,7 @@ class Router {
     }
 
     renderUpgradePrompt(route) {
+        this.resetShell();
         document.title = 'Upgrade Requerido - CRM Territorial';
         this.currentView = 'upgrade-prompt';
 
@@ -526,6 +485,7 @@ class Router {
     }
 
     renderNotFound() {
+        this.resetShell();
         document.title = "404 - No Encontrado";
         this.appRoot.innerHTML = `
             <div style="height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;">

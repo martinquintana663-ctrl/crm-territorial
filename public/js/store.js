@@ -4,6 +4,7 @@ class GlobalStore {
     constructor() {
         this.state = {
             user: null,
+            csrfToken: null,
             isAuthenticated: false,
             isInitialized: false
         };
@@ -28,6 +29,17 @@ class GlobalStore {
         return this.state;
     }
 
+    setCsrfToken(token) {
+        this.state = {
+            ...this.state,
+            csrfToken: typeof token === 'string' && token.length > 0 ? token : null
+        };
+    }
+
+    getCsrfToken() {
+        return this.state.csrfToken;
+    }
+
     setUser(user) {
         this.setState({
             user,
@@ -35,8 +47,15 @@ class GlobalStore {
         });
     }
 
-    clearUser() {
-        this.setUser(null);
+    clearUser({ clearOffline = false } = {}) {
+        if (clearOffline) {
+            localStorage.removeItem('offline_respuestas');
+        }
+        this.setState({
+            user: null,
+            csrfToken: null,
+            isAuthenticated: false
+        });
     }
 }
 

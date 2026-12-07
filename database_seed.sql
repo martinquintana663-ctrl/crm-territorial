@@ -1,5 +1,6 @@
--- SEED DATA FOR CRM TERRITORIAL (Compatible with database_schemas.sql)
--- Default password for all seeded users: admin123
+-- DEV-ONLY SEED DATA FOR CRM TERRITORIAL (Compatible with migrations/01_base_schema.sql)
+-- WARNING: Do NOT import this file into production (contains known dev password 'admin123').
+-- For production installs, import migrations/01_base_schema.sql + migrations/01b_catalog_seed.sql instead.
 
 SET NAMES utf8mb4;
 

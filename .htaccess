@@ -1,5 +1,22 @@
+Options -Indexes
+
 <IfModule mod_rewrite.c>
-    RewriteEngine on
+    RewriteEngine On
+
+    # Allow Let's Encrypt / AutoSSL verification directly at docroot
+    RewriteRule ^\.well-known/ - [L,NC]
+
+    # Block dotfiles (.env, .git, .htaccess, etc.)
+    RewriteRule (^|/)\. - [F,L]
+
+    # Block direct HTTP access to internal directories
+    RewriteRule ^(src|vendor|storage|scratch|tests)(/|$) - [F,L,NC]
+
+    # Block sensitive files and project metadata
+    RewriteRule \.(sql|env|log|bak|ini|sh)$ - [F,L,NC]
+    RewriteRule ^(composer\.(json|lock)|Dockerfile|phpunit\.xml|skills-lock\.json)$ - [F,L,NC]
+
+    # Route everything else into public/
     RewriteRule ^$ public/ [L]
     RewriteRule (.*) public/$1 [L]
 </IfModule>

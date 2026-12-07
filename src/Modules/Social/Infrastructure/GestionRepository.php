@@ -35,9 +35,9 @@ class GestionRepository extends BaseRepository {
                 eg.nombre AS estado_nombre,
                 CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
             FROM gestiones g
-            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id
+            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
             INNER JOIN estados_gestion eg ON g.estado_id = eg.id
-            LEFT JOIN usuarios u ON g.usuario_id = u.id
+            LEFT JOIN usuarios u ON g.usuario_id = u.id AND u.organizacion_id = g.organizacion_id
             WHERE g.persona_id = ? AND g.organizacion_id = ?
             ORDER BY g.fecha_gestion DESC
         ");
@@ -57,14 +57,14 @@ class GestionRepository extends BaseRepository {
         $orgId = $stmtCheck->fetchColumn();
 
         if ($orgId === false || (int)$orgId !== $tenantId) {
-            throw new Exception("La persona seleccionada no pertenece a la organización.");
+            throw new \DomainException("La persona seleccionada no pertenece a la organización.");
         }
 
-        // 2. Validate tipo_gestion exists
-        $stmtCheckType = $this->db->prepare("SELECT COUNT(*) FROM tipos_gestion WHERE id = ?");
-        $stmtCheckType->execute([$tipoGestionId]);
+        // 2. Validate tipo_gestion exists and is global or belongs to this organization
+        $stmtCheckType = $this->db->prepare("SELECT COUNT(*) FROM tipos_gestion WHERE id = ? AND (organizacion_id IS NULL OR organizacion_id = ?)");
+        $stmtCheckType->execute([$tipoGestionId, $tenantId]);
         if ((int)$stmtCheckType->fetchColumn() === 0) {
-            throw new Exception("El tipo de gestión seleccionado no existe.");
+            throw new \InvalidArgumentException("El tipo de gestión seleccionado no existe o no pertenece a la organización.");
         }
 
         // 3. Insert new request (default state: 1 = 'Pendiente')
@@ -102,10 +102,10 @@ class GestionRepository extends BaseRepository {
                 eg.nombre AS estado_nombre,
                 CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
             FROM gestiones g
-            INNER JOIN personas p ON g.persona_id = p.id
-            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id
+            INNER JOIN personas p ON g.persona_id = p.id AND p.organizacion_id = g.organizacion_id
+            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
             INNER JOIN estados_gestion eg ON g.estado_id = eg.id
-            LEFT JOIN usuarios u ON g.usuario_id = u.id
+            LEFT JOIN usuarios u ON g.usuario_id = u.id AND u.organizacion_id = g.organizacion_id
             WHERE g.organizacion_id = ?
             ORDER BY g.fecha_gestion DESC
         ");
@@ -123,14 +123,14 @@ class GestionRepository extends BaseRepository {
         $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM gestiones WHERE id = ? AND organizacion_id = ?");
         $stmtCheck->execute([$id, $tenantId]);
         if ((int)$stmtCheck->fetchColumn() === 0) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         // Verify state exists
         $stmtCheckState = $this->db->prepare("SELECT COUNT(*) FROM estados_gestion WHERE id = ?");
         $stmtCheckState->execute([$estadoId]);
         if ((int)$stmtCheckState->fetchColumn() === 0) {
-            throw new Exception("El estado de gestión seleccionado no existe.");
+            throw new \InvalidArgumentException("El estado de gestión seleccionado no existe.");
         }
 
         $stmt = $this->db->prepare("UPDATE gestiones SET estado_id = ?, updated_at = NOW() WHERE id = ? AND organizacion_id = ?");
@@ -162,24 +162,24 @@ class GestionRepository extends BaseRepository {
                 eg.nombre AS estado_nombre,
                 CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
             FROM gestiones g
-            INNER JOIN personas p ON g.persona_id = p.id
-            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id
+            INNER JOIN personas p ON g.persona_id = p.id AND p.organizacion_id = g.organizacion_id
+            INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
             INNER JOIN estados_gestion eg ON g.estado_id = eg.id
-            LEFT JOIN usuarios u ON g.usuario_id = u.id
+            LEFT JOIN usuarios u ON g.usuario_id = u.id AND u.organizacion_id = g.organizacion_id
             WHERE g.id = ? AND g.organizacion_id = ?
         ");
         $stmt->execute([$id, $tenantId]);
         $gestion = $stmt->fetch();
 
         if (!$gestion) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         // 2. Get Notes
         $stmtNotas = $this->db->prepare("
             SELECT n.id, n.nota, n.created_at, CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
             FROM notas_gestion n
-            INNER JOIN usuarios u ON n.usuario_id = u.id
+            INNER JOIN usuarios u ON n.usuario_id = u.id AND u.organizacion_id = n.organizacion_id
             WHERE n.gestion_id = ? AND n.organizacion_id = ?
             ORDER BY n.created_at DESC
         ");
@@ -213,7 +213,7 @@ class GestionRepository extends BaseRepository {
         $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM gestiones WHERE id = ? AND organizacion_id = ?");
         $stmtCheck->execute([$gestionId, $tenantId]);
         if ((int)$stmtCheck->fetchColumn() === 0) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         $stmt = $this->db->prepare("
@@ -224,10 +224,24 @@ class GestionRepository extends BaseRepository {
     }
 
     /**
+     * Check whether a gestion exists and belongs to the active organization.
+     */
+    public function belongsToTenant(int $gestionId): bool {
+        $tenantId = $this->enforceTenantContext();
+        $stmt = $this->db->prepare("SELECT COUNT(*) FROM gestiones WHERE id = ? AND organizacion_id = ?");
+        $stmt->execute([$gestionId, $tenantId]);
+        return (int)$stmt->fetchColumn() > 0;
+    }
+
+    /**
      * Register a file for a gestion.
      */
     public function registrarArchivo(int $gestionId, int $usuarioId, string $nombreOriginal, string $ruta, int $tamanio, string $tipoMime): int {
         $tenantId = $this->enforceTenantContext();
+
+        if (!$this->belongsToTenant($gestionId)) {
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
+        }
 
         $stmt = $this->db->prepare("
             INSERT INTO archivos_gestion (organizacion_id, gestion_id, usuario_id, nombre_original, ruta_almacenamiento, tamanio, tipo_mime)

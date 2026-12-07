@@ -5,6 +5,7 @@ import { toast } from '../components/toast.js';
 import { Pagination } from '../components/pagination.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 // Internal state to manage current view context ('list' | 'create' | 'detail') and active data
 let currentSubView = 'list';
@@ -36,90 +37,15 @@ export async function render(container) {
 
 function renderStructure(container, user) {
     container.innerHTML = `
-        <div class="main-layout">
-            <!-- Sidebar -->
-            <aside class="sidebar">
-                <div class="brand-logo" style="width: 48px; height: 48px; margin-bottom: 24px;">
-                    <i data-lucide="globe"></i>
-                </div>
-                <h3 style="font-family: 'Outfit'; font-size: 18px; margin-bottom: 4px;">${user.organizacion}</h3>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 32px; text-transform: uppercase; letter-spacing: 0.05em;">
-                    <i data-lucide="map-pin" style="width: 12px; height: 12px; display: inline; vertical-align: middle; margin-right: 4px;"></i>${user.sede || 'Sede Central'}
-                </p>
-
-                <!-- Sidebar navigation menu -->
-                <nav style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
-                    <a href="/inicio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="home"></i>
-                        <span>Inicio</span>
-                    </a>
-                    <a href="/dashboard" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="layout-dashboard"></i>
-                        <span>Dashboard / Métricas</span>
-                    </a>
-                    <a href="/territorio" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="map"></i>
-                        <span>Territorio</span>
-                    </a>
-                    <a href="/personas" data-link class="btn" style="justify-content: flex-start; background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft);">
-                        <i data-lucide="users"></i>
-                        <span>Personas</span>
-                    </a>
-                    <a href="/habitantes" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="file-spreadsheet"></i>
-                        <span>Habitantes (Padrón)</span>
-                    </a>
-                    <a href="/punteros" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="shield"></i>
-                        <span>Punteros Políticos</span>
-                    </a>
-</a>
-                    <a href="/gestiones" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="activity"></i>
-                        <span>Gestiones</span>
-                    </a>
-                    
-                    <a href="/configuracion" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="sliders"></i>
-                        <span>Configuración</span>
-                    </a>
-                    <a href="/agenda" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="calendar"></i>
-                        <span>Agenda y Actividades</span>
-                    </a>
-                    <a href="/encuestas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="bar-chart-3"></i>
-                        <span>Encuestas y Sondeos</span>
-                    </a>
-                    <a href="/campanas" data-link class="btn" style="justify-content: flex-start; color: var(--text-secondary);">
-                        <i data-lucide="flag"></i>
-                        <span>Campañas Políticas</span>
-                    </a>
-                </nav>
-
-                <!-- Sidebar Footer User Profile -->
-                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: auto; display: flex; align-items: center; justify-content: space-between;">
-                    <div style="text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 8px;">
-                        <div style="font-weight: 600; font-size: 14px; text-overflow: ellipsis; overflow: hidden;">${user.nombre} ${user.apellido}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-family: 'Outfit';">${user.rol}</div>
-                    </div>
-                    <button id="logout-btn" class="toast-close" style="width: 32px; height: 32px; flex-shrink: 0;" title="Cerrar Sesión">
-                        <i data-lucide="log-out" style="color: var(--danger);"></i>
-                    </button>
-                </div>
-            </aside>
 
             <!-- Main Dynamic Workspace -->
             <main class="main-content" id="social-workspace">
                 <!-- Sub-views are injected here -->
             </main>
-        </div>
     `;
 
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ node: container });
 
-    // Attach logout listener
-    document.getElementById('logout-btn').addEventListener('click', handleLogout);
 
     // Initial sub-view dispatch
     navigateSubView(currentSubView);
@@ -358,9 +284,9 @@ function renderPersonasTable(list) {
     const paginated = personasPagination.getCurrentPageData(list);
 
     paginated.forEach(p => {
-        const tel = p.telefono || '<span style="color: var(--text-muted);">N/A</span>';
+        const tel = p.telefono ? escapeHtml(p.telefono) : '<span style="color: var(--text-muted);">N/A</span>';
         const direccion = p.calle 
-            ? `${p.calle} ${p.numero || ''} <span style="font-size: 11px; color: var(--text-muted); display: block;">${p.barrio_nombre || ''} (${p.localidad || ''})</span>`
+            ? `${escapeHtml(p.calle)} ${escapeHtml(p.numero || '')} <span style="font-size: 11px; color: var(--text-muted); display: block;">${escapeHtml(p.barrio_nombre || '')} (${escapeHtml(p.localidad || '')})</span>`
             : '<span style="color: var(--text-muted);">Sin dirección registrada</span>';
 
         const punteroBadge = parseInt(p.es_puntero, 10) === 1 
@@ -372,28 +298,29 @@ function renderPersonasTable(list) {
             : '';
 
         const assignedPunteroText = p.puntero_nombre_completo 
-            ? `<span style="font-size: 11px; color: var(--warning); display: block; margin-top: 4px;"><i data-lucide="user-check" style="width: 12px; height: 12px; display: inline-block; vertical-align: middle; margin-right: 4px;"></i>Puntero: ${p.puntero_nombre_completo}</span>` 
+            ? `<span style="font-size: 11px; color: var(--warning); display: block; margin-top: 4px;"><i data-lucide="user-check" style="width: 12px; height: 12px; display: inline-block; vertical-align: middle; margin-right: 4px;"></i>Puntero: ${escapeHtml(p.puntero_nombre_completo)}</span>` 
             : '';
 
+        const safeId = escapeHtml(p.id);
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid var(--border-color)';
         tr.className = 'row-hover';
         tr.innerHTML = `
             <td style="padding: 14px 16px; font-weight: 600;">
-                ${p.apellido}, ${p.nombre} ${punteroBadge}${bajaPadronBadge}
+                ${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)} ${punteroBadge}${bajaPadronBadge}
                 ${assignedPunteroText}
             </td>
-            <td style="padding: 14px 16px; color: var(--text-secondary);">${p.dni}</td>
+            <td style="padding: 14px 16px; color: var(--text-secondary);">${escapeHtml(p.dni)}</td>
             <td style="padding: 14px 16px;">${tel}</td>
             <td style="padding: 14px 16px;">${direccion}</td>
             <td style="padding: 14px 16px; text-align: center; display: flex; gap: 8px; justify-content: center;">
-                <button class="btn btn-view" data-id="${p.id}" style="padding: 6px 12px; font-size: 12px;" title="Ver Ficha">
+                <button class="btn btn-view" data-id="${safeId}" style="padding: 6px 12px; font-size: 12px;" title="Ver Ficha">
                     <i data-lucide="eye" style="width: 14px; height: 14px; margin: 0;"></i>
                 </button>
-                <button class="btn btn-edit-row" data-id="${p.id}" style="padding: 6px 12px; font-size: 12px; background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft);" title="Editar">
+                <button class="btn btn-edit-row" data-id="${safeId}" style="padding: 6px 12px; font-size: 12px; background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft);" title="Editar">
                     <i data-lucide="edit-3" style="width: 14px; height: 14px; margin: 0;"></i>
                 </button>
-                <button class="btn btn-delete" data-id="${p.id}" style="padding: 6px 12px; font-size: 12px; background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft);" title="Eliminar">
+                <button class="btn btn-delete" data-id="${safeId}" style="padding: 6px 12px; font-size: 12px; background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft);" title="Eliminar">
                     <i data-lucide="trash-2" style="width: 14px; height: 14px; margin: 0;"></i>
                 </button>
             </td>
@@ -770,8 +697,8 @@ function setupFormAutocomplete() {
             const div = document.createElement('div');
             div.className = 'suggestion-item';
             div.innerHTML = `
-                <span>${b.nombre}</span>
-                <span class="suggestion-sub">${b.localidad}</span>
+                <span>${escapeHtml(b.nombre)}</span>
+                <span class="suggestion-sub">${escapeHtml(b.localidad)}</span>
             `;
             div.addEventListener('click', () => {
                 input.value = b.nombre;
@@ -825,17 +752,13 @@ async function handleCrearBarrioModal() {
             if (result.isConfirmed) {
                 const { nombre, localidad } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('nombre', nombre);
-                    params.append('localidad', localidad);
-
                     const res = await fetch(`${apiBase}/territory/barrios`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ nombre, localidad })
                     });
 
                     const json = await res.json();
@@ -891,27 +814,28 @@ async function handleFormCreateSubmit(e) {
     saveBtn.innerHTML = `<div class="btn-spinner"></div><span>Guardando...</span>`;
 
     try {
-        const params = new URLSearchParams();
-        params.append('dni', dni);
-        params.append('nombre', nombre);
-        params.append('apellido', apellido);
-        params.append('sexo', sexo);
-        if (telefono) params.append('telefono', telefono);
-        if (fechaNacimiento) params.append('fecha_nacimiento', fechaNacimiento);
-        if (observaciones) params.append('observaciones', observaciones);
-        if (escuelaVotacion) params.append('escuela_votacion', escuelaVotacion);
-        if (mesaVotacion) params.append('mesa_votacion', mesaVotacion);
-        if (circuitoVotacion) params.append('circuito_votacion', circuitoVotacion);
-        params.append('es_puntero', esPuntero);
-        if (punteroId) params.append('puntero_id', punteroId);
+        const payload = {
+            dni,
+            nombre,
+            apellido,
+            sexo,
+            es_puntero: esPuntero
+        };
+        if (telefono) payload.telefono = telefono;
+        if (fechaNacimiento) payload.fecha_nacimiento = fechaNacimiento;
+        if (observaciones) payload.observaciones = observaciones;
+        if (escuelaVotacion) payload.escuela_votacion = escuelaVotacion;
+        if (mesaVotacion) payload.mesa_votacion = mesaVotacion;
+        if (circuitoVotacion) payload.circuito_votacion = circuitoVotacion;
+        if (punteroId) payload.puntero_id = punteroId;
 
         if (calle) {
-            params.append('calle', calle);
-            if (numero) params.append('numero', numero);
-            params.append('barrio_id', activeBarrioId);
-            params.append('localidad', localidad);
-            if (latitud) params.append('latitud', latitud);
-            if (longitud) params.append('longitud', longitud);
+            payload.calle = calle;
+            if (numero) payload.numero = numero;
+            payload.barrio_id = activeBarrioId;
+            payload.localidad = localidad;
+            if (latitud) payload.latitud = latitud;
+            if (longitud) payload.longitud = longitud;
         }
 
         const url = selectedPersonaId 
@@ -921,10 +845,10 @@ async function handleFormCreateSubmit(e) {
         const res = await fetch(url, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: params
+            body: JSON.stringify(payload)
         });
 
         const json = await res.json();
@@ -1079,7 +1003,7 @@ async function loadDetailData(id) {
                 : (persona.estado_padron === 'activo'
                     ? '<span style="background: rgba(16, 185, 129, 0.15); color: #10b981; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">En Padrón</span>'
                     : '');
-            document.getElementById('det-nombre-completo').innerHTML = `${persona.apellido}, ${persona.nombre} ${parseInt(persona.es_puntero, 10) === 1 ? '<span style="background: rgba(245, 158, 11, 0.15); color: var(--warning); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">Puntero Político</span>' : ''}${estadoBadge}`;
+            document.getElementById('det-nombre-completo').innerHTML = `${escapeHtml(persona.apellido)}, ${escapeHtml(persona.nombre)} ${parseInt(persona.es_puntero, 10) === 1 ? '<span style="background: rgba(245, 158, 11, 0.15); color: var(--warning); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">Puntero Político</span>' : ''}${estadoBadge}`;
             document.getElementById('det-dni-label').textContent = `DNI: ${persona.dni}`;
             document.getElementById('det-sexo').textContent = persona.sexo === 'M' ? 'Masculino (M)' : (persona.sexo === 'F' ? 'Femenino (F)' : 'Otro (X)');
             document.getElementById('det-telefono').textContent = persona.telefono || 'No registrado';
@@ -1118,9 +1042,9 @@ async function loadDetailData(id) {
                     ? `<div style="margin-top: 6px;"><span style="background: rgba(99, 102, 241, 0.15); color: var(--primary); padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">Editado manualmente (protegido de padrón)</span></div>`
                     : '';
                 domBlock.innerHTML = `
-                    <div style="font-weight: 600; font-size: 16px;">${calleCompleta}</div>
-                    <div style="color: var(--text-secondary);">${persona.barrio_nombre || ''} (${persona.localidad})</div>
-                    ${persona.latitud ? `<div style="font-size: 12px; color: var(--text-muted); margin-top: 8px; font-family: monospace;">GPS: ${persona.latitud}, ${persona.longitud}</div>` : ''}
+                    <div style="font-weight: 600; font-size: 16px;">${escapeHtml(calleCompleta)}</div>
+                    <div style="color: var(--text-secondary);">${escapeHtml(persona.barrio_nombre || '')} (${escapeHtml(persona.localidad)})</div>
+                    ${persona.latitud ? `<div style="font-size: 12px; color: var(--text-muted); margin-top: 8px; font-family: monospace;">GPS: ${escapeHtml(persona.latitud)}, ${escapeHtml(persona.longitud)}</div>` : ''}
                     ${protegidoBadge}
                 `;
             } else {
@@ -1188,11 +1112,11 @@ function renderFamilyPanel(personaId, familia) {
             const isMe = parseInt(m.persona_id, 10) === parseInt(personaId, 10);
             membersRows += `
                 <tr style="border-bottom: 1px solid var(--border-color);">
-                    <td style="padding: 12px; font-weight: ${isMe ? '700' : '500'};">${m.apellido}, ${m.nombre} ${isMe ? '<span style="color: var(--primary); font-size: 11px;">(Ficha)</span>' : ''}</td>
-                    <td style="padding: 12px; color: var(--text-secondary);">${m.parentesco}</td>
-                    <td style="padding: 12px; color: var(--text-muted); font-size: 12px;">DNI: ${m.dni}</td>
+                    <td style="padding: 12px; font-weight: ${isMe ? '700' : '500'};">${escapeHtml(m.apellido)}, ${escapeHtml(m.nombre)} ${isMe ? '<span style="color: var(--primary); font-size: 11px;">(Ficha)</span>' : ''}</td>
+                    <td style="padding: 12px; color: var(--text-secondary);">${escapeHtml(m.parentesco)}</td>
+                    <td style="padding: 12px; color: var(--text-muted); font-size: 12px;">DNI: ${escapeHtml(m.dni)}</td>
                     <td style="padding: 12px; text-align: right;">
-                        <button class="toast-close btn-remove-member" data-id="${m.persona_id}" style="width: 28px; height: 28px;" title="Remover de la Familia">
+                        <button class="toast-close btn-remove-member" data-id="${escapeHtml(m.persona_id)}" style="width: 28px; height: 28px;" title="Remover de la Familia">
                             <i data-lucide="x" style="color: var(--danger); width: 14px; height: 14px;"></i>
                         </button>
                     </td>
@@ -1204,7 +1128,7 @@ function renderFamilyPanel(personaId, familia) {
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 style="font-family: 'Outfit'; display: flex; align-items: center; gap: 8px;">
                     <i data-lucide="users" style="color: var(--primary); width: 20px; height: 20px;"></i>
-                    Grupo: ${familia.nombre_familia}
+                    Grupo: ${escapeHtml(familia.nombre_familia)}
                 </h3>
                 <button id="btn-add-member" class="btn" style="background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-soft); padding: 6px 12px; font-size: 12px;">
                     <i data-lucide="plus-circle" style="width: 14px; height: 14px; margin-right: 4px;"></i> Agregar Integrante
@@ -1250,17 +1174,14 @@ async function handleCreateFamilyAndLink(personaId) {
     }
 
     try {
-        const params = new URLSearchParams();
-        params.append('nombre_familia', name);
-
         // 1. Create family
         const resFam = await fetch(`${apiBase}/social/familias`, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: params
+            body: JSON.stringify({ nombre_familia: name })
         });
 
         const jsonFam = await resFam.json();
@@ -1269,17 +1190,16 @@ async function handleCreateFamilyAndLink(personaId) {
             const familiaId = jsonFam.data.id;
             
             // 2. Link persona as 'Jefe de hogar'
-            const paramsLink = new URLSearchParams();
-            paramsLink.append('persona_id', personaId);
-            paramsLink.append('parentesco', 'Jefe de hogar');
-
             const resLink = await fetch(`${apiBase}/social/familias/${familiaId}/miembros`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: paramsLink
+                body: JSON.stringify({
+                    persona_id: personaId,
+                    parentesco: 'Jefe de hogar'
+                })
             });
 
             const jsonLink = await resLink.json();
@@ -1314,7 +1234,7 @@ async function handleAddMemberModal(familiaId) {
 
         let optionsHtml = '<option value="">Seleccione un ciudadano...</option>';
         json.data.forEach(p => {
-            optionsHtml += `<option value="${p.id}">${p.apellido}, ${p.nombre} (DNI: ${p.dni})</option>`;
+            optionsHtml += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)} (DNI: ${escapeHtml(p.dni)})</option>`;
         });
 
         window.Swal.fire({
@@ -1363,17 +1283,16 @@ async function handleAddMemberModal(familiaId) {
             if (result.isConfirmed) {
                 const { personaId, parentesco } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('persona_id', personaId);
-                    params.append('parentesco', parentesco);
-
                     const resLink = await fetch(`${apiBase}/social/familias/${familiaId}/miembros`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({
+                            persona_id: personaId,
+                            parentesco
+                        })
                     });
 
                     const jsonLink = await resLink.json();
@@ -1476,28 +1395,6 @@ async function handleDeletePersona(id, name) {
     });
 }
 
-async function handleLogout() {
-    try {
-        const response = await fetch(`${apiBase}/auth/logout`, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
-        } else {
-            toast.error('Error', 'Ocurrió un error al cerrar la sesión.');
-        }
-    } catch (error) {
-        console.error('Logout error:', error);
-        toast.error('Error', 'No pudimos conectarnos al servidor.');
-    }
-}
 
 // Helpers
 function formatDate(sqlDate) {
@@ -1556,16 +1453,16 @@ function renderGestionesPanel(personaId, gestiones) {
             
             rows += `
                 <tr style="border-bottom: 1px solid var(--border-color);">
-                    <td style="padding: 10px 12px; font-weight: 600;">${g.tipo_nombre}</td>
-                    <td style="padding: 10px 12px; color: var(--text-secondary); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${g.descripcion}">${g.descripcion}</td>
+                    <td style="padding: 10px 12px; font-weight: 600;">${escapeHtml(g.tipo_nombre)}</td>
+                    <td style="padding: 10px 12px; color: var(--text-secondary); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(g.descripcion)}">${escapeHtml(g.descripcion)}</td>
                     <td style="padding: 10px 12px; text-align: center;">
                         <span style="background: ${badgeBg}; color: ${badgeColor}; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                            ${g.estado_nombre}
+                            ${escapeHtml(g.estado_nombre)}
                         </span>
                     </td>
                     <td style="padding: 10px 12px; color: var(--text-muted); font-size: 11px; text-align: right;">
-                        <div>${formatDate(g.fecha_gestion.split(' ')[0])}</div>
-                        <div style="font-size: 9px; opacity: 0.7;">Por: ${g.usuario_nombre}</div>
+                        <div>${escapeHtml(formatDate((g.fecha_gestion || '').split(' ')[0]))}</div>
+                        <div style="font-size: 9px; opacity: 0.7;">Por: ${escapeHtml(g.usuario_nombre)}</div>
                     </td>
                 </tr>
             `;
@@ -1684,8 +1581,8 @@ async function handleAddGestionModal(personaId) {
                         div.style.padding = '8px 12px';
                         div.style.cursor = 'pointer';
                         div.innerHTML = `
-                            <div style="font-weight: 500;">${t.nombre}</div>
-                            ${t.descripcion ? `<div style="font-size:11px; color: var(--text-muted);">${t.descripcion}</div>` : ''}
+                            <div style="font-weight: 500;">${escapeHtml(t.nombre)}</div>
+                            ${t.descripcion ? `<div style="font-size:11px; color: var(--text-muted);">${escapeHtml(t.descripcion)}</div>` : ''}
                         `;
                         div.addEventListener('click', () => {
                             searchInput.value = t.nombre;
@@ -1741,17 +1638,16 @@ async function handleAddGestionModal(personaId) {
             if (result.isConfirmed) {
                 const { tipoId, descripcion } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('tipo_gestion_id', tipoId);
-                    params.append('descripcion', descripcion);
-
                     const res = await fetch(`${apiBase}/social/personas/${personaId}/gestiones`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({
+                            tipo_gestion_id: tipoId,
+                            descripcion
+                        })
                     });
 
                     const json = await res.json();
@@ -1843,12 +1739,12 @@ function renderVotantesPanel(punteroId, votantes) {
             rows += `
                 <tr style="border-bottom: 1px solid var(--border-color);">
                     <td style="padding: 10px 12px; font-weight: 600;">
-                        <a href="#" class="voter-link" data-id="${v.id}" style="color: var(--primary); text-decoration: none; hover: text-decoration: underline;">
-                            ${v.apellido}, ${v.nombre}
+                        <a href="#" class="voter-link" data-id="${escapeHtml(v.id)}" style="color: var(--primary); text-decoration: none; hover: text-decoration: underline;">
+                            ${escapeHtml(v.apellido)}, ${escapeHtml(v.nombre)}
                         </a>
                     </td>
-                    <td style="padding: 10px 12px; color: var(--text-secondary);">${v.dni}</td>
-                    <td style="padding: 10px 12px; color: var(--text-muted); font-size: 12px;">${v.telefono || 'N/A'}</td>
+                    <td style="padding: 10px 12px; color: var(--text-secondary);">${escapeHtml(v.dni)}</td>
+                    <td style="padding: 10px 12px; color: var(--text-muted); font-size: 12px;">${escapeHtml(v.telefono || 'N/A')}</td>
                 </tr>
             `;
         });
@@ -1989,12 +1885,12 @@ async function handleAddVotanteModal(punteroId) {
                     
                     let extra = '';
                     if (p.puntero_nombre_completo) {
-                        extra = `<span style="font-size: 11px; color: var(--warning); margin-left: 8px;">(Puntero actual: ${p.puntero_nombre_completo})</span>`;
+                        extra = `<span style="font-size: 11px; color: var(--warning); margin-left: 8px;">(Puntero actual: ${escapeHtml(p.puntero_nombre_completo)})</span>`;
                     } else if (parseInt(p.es_puntero, 10) === 1) {
                         extra = `<span style="font-size: 11px; color: var(--primary); margin-left: 8px;">(Es puntero)</span>`;
                     }
                     
-                    div.innerHTML = `<strong>${p.apellido}, ${p.nombre}</strong> <span class="suggestion-sub" style="font-size: 11px; margin-left: 8px;">(DNI: ${p.dni})</span>${extra}`;
+                    div.innerHTML = `<strong>${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)}</strong> <span class="suggestion-sub" style="font-size: 11px; margin-left: 8px;">(DNI: ${escapeHtml(p.dni)})</span>${extra}`;
                     
                     div.addEventListener('click', () => {
                         searchInput.value = `${p.apellido}, ${p.nombre} (DNI: ${p.dni})`;
@@ -2028,16 +1924,13 @@ async function handleAddVotanteModal(punteroId) {
         if (result.isConfirmed) {
             const { id } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('puntero_id', punteroId);
-
                 const resLink = await fetch(`${apiBase}/social/personas/${id}/asignar-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ puntero_id: punteroId })
                 });
 
                 const jsonLink = await resLink.json();
@@ -2207,11 +2100,11 @@ function renderTimelinePanel(personaId, timeline) {
                     <!-- Content -->
                     <div style="font-size: 13px;">
                         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
-                            <span style="font-weight: 600; color: var(--text-primary);">${itemTitle}</span>
-                            <span style="font-size: 10px; color: var(--text-muted); font-family: monospace;">${formatDateWithTime(item.date)}</span>
+                            <span style="font-weight: 600; color: var(--text-primary);">${escapeHtml(itemTitle)}</span>
+                            <span style="font-size: 10px; color: var(--text-muted); font-family: monospace;">${escapeHtml(formatDateWithTime(item.date))}</span>
                         </div>
-                        <p style="margin: 4px 0 0 0; color: var(--text-secondary); line-height: 1.4; white-space: pre-wrap;">${item.content}</p>
-                        <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">Registrado por: <strong>${item.operator || 'Sistema'}</strong></div>
+                        <p style="margin: 4px 0 0 0; color: var(--text-secondary); line-height: 1.4; white-space: pre-wrap;">${escapeHtml(item.content)}</p>
+                        <div style="font-size: 10px; color: var(--text-muted); margin-top: 4px;">Registrado por: <strong>${escapeHtml(item.operator || 'Sistema')}</strong></div>
                     </div>
                 </div>
             `;
@@ -2288,16 +2181,13 @@ async function handleAddNotaModal(personaId) {
         if (result.isConfirmed) {
             const { nota } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('nota', nota);
-
                 const res = await fetch(`${apiBase}/social/personas/${personaId}/notas`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ nota })
                 });
 
                 const json = await res.json();
@@ -2324,7 +2214,7 @@ async function handleAddVisitaModal(personaId) {
         const res = await fetch(`${apiBase}/territory/tipos-visita`);
         const json = await res.json();
         if (json.success && json.data) {
-            tiposHtml = json.data.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('');
+            tiposHtml = json.data.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.nombre)}</option>`).join('');
         }
     } catch (e) { /* ignore */ }
 
@@ -2392,20 +2282,21 @@ async function handleAddVisitaModal(personaId) {
         if (result.isConfirmed) {
             const { observacion, resultado, tipoVisitaId, latitud, longitud } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('observacion', observacion);
-                params.append('resultado', resultado);
-                if (tipoVisitaId) params.append('tipo_visita_id', tipoVisitaId);
-                if (latitud) params.append('latitud', latitud);
-                if (longitud) params.append('longitud', longitud);
+                const payload = {
+                    observacion,
+                    resultado
+                };
+                if (tipoVisitaId) payload.tipo_visita_id = tipoVisitaId;
+                if (latitud) payload.latitud = latitud;
+                if (longitud) payload.longitud = longitud;
 
                 const res = await fetch(`${apiBase}/social/personas/${personaId}/visitas`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify(payload)
                 });
 
                 const json = await res.json();

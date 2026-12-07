@@ -3,6 +3,7 @@
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     // Determine the survey ID from URL parameter
@@ -65,7 +66,7 @@ function renderErrorCard(container, errorMsg) {
                     <i data-lucide="alert-triangle" style="width: 58px; height: 58px; color: var(--danger); margin-bottom: 20px;"></i>
                     <h2 style="font-family: 'Outfit'; font-size: 24px; font-weight: 700; margin-bottom: 12px; color: var(--text-primary);">Encuesta no Disponible</h2>
                     <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 0;">
-                        ${errorMsg}
+                        ${escapeHtml(errorMsg)}
                     </p>
                 </div>
             </div>
@@ -118,6 +119,7 @@ function renderSurveyForm(container, meta) {
     meta.preguntas.forEach((q, idx) => {
         let inputField = '';
 
+        const safeQId = escapeHtml(q.id);
         if (q.tipo === 'unica' || q.tipo === 'si_no') {
             const opts = q.tipo === 'si_no' 
                 ? [{ id: 'si', opcion: 'Sí' }, { id: 'no', opcion: 'No' }] 
@@ -127,8 +129,8 @@ function renderSurveyForm(container, meta) {
                 <div style="display:flex; flex-direction:column; gap:10px;">
                     ${opts.map(o => `
                         <label style="display:flex; align-items:center; gap:10px; font-size:14px; cursor:pointer; color:var(--text-primary);">
-                            <input type="radio" name="resp-q-${q.id}" value="${o.id || o.opcion}" style="cursor:pointer;" required>
-                            <span>${o.opcion}</span>
+                            <input type="radio" name="resp-q-${safeQId}" value="${escapeHtml(o.id || o.opcion)}" style="cursor:pointer;" required>
+                            <span>${escapeHtml(o.opcion)}</span>
                         </label>
                     `).join('')}
                 </div>
@@ -139,8 +141,8 @@ function renderSurveyForm(container, meta) {
                 <div style="display:flex; flex-direction:column; gap:10px;">
                     ${opts.map(o => `
                         <label style="display:flex; align-items:center; gap:10px; font-size:14px; cursor:pointer; color:var(--text-primary);">
-                            <input type="checkbox" class="resp-q-cb-${q.id}" value="${o.id}" style="cursor:pointer;">
-                            <span>${o.opcion}</span>
+                            <input type="checkbox" class="resp-q-cb-${safeQId}" value="${escapeHtml(o.id)}" style="cursor:pointer;">
+                            <span>${escapeHtml(o.opcion)}</span>
                         </label>
                     `).join('')}
                 </div>
@@ -153,7 +155,7 @@ function renderSurveyForm(container, meta) {
                 <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; width: 100%;">
                     ${vals.map(v => `
                         <label style="display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; cursor:pointer; min-width:32px;">
-                            <input type="radio" name="resp-q-${q.id}" value="${v}" required>
+                            <input type="radio" name="resp-q-${safeQId}" value="${v}" required>
                             <span style="font-weight:600; padding:8px; background:rgba(255,255,255,0.03); border:1px solid var(--border-color); border-radius:4px; min-width:28px; text-align:center; color:var(--text-primary);">${v}</span>
                         </label>
                     `).join('')}
@@ -164,7 +166,7 @@ function renderSurveyForm(container, meta) {
                 <div style="display:flex; gap:14px; font-size:28px; color:var(--warning);">
                     ${[1,2,3,4,5].map(v => `
                         <label style="cursor:pointer;">
-                            <input type="radio" name="resp-q-${q.id}" value="${v}" style="display:none;" required>
+                            <input type="radio" name="resp-q-${safeQId}" value="${v}" style="display:none;" required>
                             <span class="star-icon" data-val="${v}" style="opacity:0.3; transition:opacity 0.2s;">★</span>
                         </label>
                     `).join('')}
@@ -177,9 +179,9 @@ function renderSurveyForm(container, meta) {
                     ${opts.map((o, oIdx) => `
                         <div style="display:flex; gap:10px; align-items:center;">
                             <span style="font-size:13px; color:var(--text-secondary); min-width:90px;">Preferencia ${oIdx + 1}:</span>
-                            <select class="form-input resp-q-rank-${q.id}" style="padding:8px 12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); cursor:pointer;" required>
+                            <select class="form-input resp-q-rank-${safeQId}" style="padding:8px 12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); cursor:pointer;" required>
                                 <option value="">Seleccionar...</option>
-                                ${opts.map(op => `<option value="${op.id}">${op.opcion}</option>`).join('')}
+                                ${opts.map(op => `<option value="${escapeHtml(op.id)}">${escapeHtml(op.opcion)}</option>`).join('')}
                             </select>
                         </div>
                     `).join('')}
@@ -188,14 +190,14 @@ function renderSurveyForm(container, meta) {
         } else {
             // texto
             inputField = `
-                <textarea id="resp-q-${q.id}" class="form-input" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:80px; resize:vertical;" placeholder="Escribí tu respuesta acá..." required></textarea>
+                <textarea id="resp-q-${safeQId}" class="form-input" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:80px; resize:vertical;" placeholder="Escribí tu respuesta acá..." required></textarea>
             `;
         }
 
         questionsHtml += `
             <div class="glass-card" style="padding: 24px; margin-bottom: 20px; text-align: left;">
                 <h4 style="margin-top:0; margin-bottom:14px; font-family:'Outfit'; font-size:15px; color:var(--text-primary); line-height:1.4;">
-                    ${idx + 1}. ${q.pregunta}
+                    ${idx + 1}. ${escapeHtml(q.pregunta)}
                 </h4>
                 ${inputField}
             </div>
@@ -209,8 +211,8 @@ function renderSurveyForm(container, meta) {
             
             <div class="login-container" style="max-width: 600px; width: 100%;">
                 <header style="text-align: center; margin-bottom: 28px;">
-                    <h1 style="font-size: 28px; font-family: 'Outfit'; font-weight: 700; margin-bottom: 8px; color: var(--text-primary);">${meta.titulo}</h1>
-                    <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5;">${meta.descripcion || 'Por favor completa el siguiente cuestionario de opinión pública.'}</p>
+                    <h1 style="font-size: 28px; font-family: 'Outfit'; font-weight: 700; margin-bottom: 8px; color: var(--text-primary);">${escapeHtml(meta.titulo)}</h1>
+                    <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.5;">${escapeHtml(meta.descripcion || 'Por favor completa el siguiente cuestionario de opinión pública.')}</p>
                 </header>
 
                 <form id="form-public-survey">

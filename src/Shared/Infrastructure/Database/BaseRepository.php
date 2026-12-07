@@ -11,8 +11,8 @@ abstract class BaseRepository {
     protected string $table;
     protected bool $isTenantTable = true;
 
-    public function __construct() {
-        $this->db = PDOConnection::getConnection();
+    public function __construct(?PDO $db = null) {
+        $this->db = $db ?? PDOConnection::getConnection();
     }
 
     /**

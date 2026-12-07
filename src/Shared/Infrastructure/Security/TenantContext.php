@@ -36,6 +36,12 @@ class TenantContext {
     }
 
     public static function isSuperAdmin(): bool {
+        if (self::$user === null) {
+            return false;
+        }
+        if (isset(self::$user['rol_id'])) {
+            return (int) self::$user['rol_id'] === 1;
+        }
         return self::getCurrentUserRol() === 'SuperAdmin';
     }
 

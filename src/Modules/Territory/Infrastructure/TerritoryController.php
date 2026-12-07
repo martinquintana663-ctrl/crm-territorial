@@ -4,6 +4,8 @@ namespace App\Modules\Territory\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
+use App\Shared\Infrastructure\Security\RateLimiter;
 
 class TerritoryController {
     private BarrioRepository $barrioRepository;
@@ -38,11 +40,19 @@ class TerritoryController {
     }
 
     /**
-     * Create a new global barrio.
+     * Create a new tenant-scoped barrio (or global if SuperAdmin).
      */
     public function crearBarrio(): void {
-        $this->enforceAuth();
-        
+        $user = $this->enforceAuth();
+
+        $rateLimiter = new RateLimiter();
+        $rl = $rateLimiter->hit('territory_crear_barrio', 'user_' . (int)($user['id'] ?? 0), 20, 3600);
+        if (!$rl['allowed']) {
+            header('Retry-After: ' . $rl['retryAfter']);
+            $this->sendJson(['success' => false, 'error' => 'Demasiadas solicitudes para crear barrios. Intentá más tarde.'], 429);
+            return;
+        }
+
         $nombre = trim($_POST['nombre'] ?? '');
         $localidad = trim($_POST['localidad'] ?? '');
 
@@ -51,8 +61,13 @@ class TerritoryController {
             return;
         }
 
-        if (strlen($nombre) < 2 || strlen($nombre) > 100) {
+        if (mb_strlen($nombre, 'UTF-8') < 2 || mb_strlen($nombre, 'UTF-8') > 100) {
             $this->sendJson(['success' => false, 'error' => 'El nombre del barrio debe tener entre 2 y 100 caracteres.'], 400);
+            return;
+        }
+
+        if (mb_strlen($localidad, 'UTF-8') < 2 || mb_strlen($localidad, 'UTF-8') > 100) {
+            $this->sendJson(['success' => false, 'error' => 'La localidad del barrio debe tener entre 2 y 100 caracteres.'], 400);
             return;
         }
 
@@ -65,7 +80,7 @@ class TerritoryController {
 
         try {
             $barrioId = $this->barrioRepository->create($nombre, $localidad);
-            AuditLogger::log('alta', "Creado barrio global: $nombre ($localidad)");
+            AuditLogger::log('alta', "Creado barrio: $nombre ($localidad)");
             
             $this->sendJson([
                 'success' => true,
@@ -77,7 +92,7 @@ class TerritoryController {
                 ]
             ], 201);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => 'Error al guardar en base de datos.'], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -145,8 +160,10 @@ class TerritoryController {
                     'longitud' => $longitud
                 ]
             ], 201);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => 'Error al registrar el domicilio: ' . $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -194,7 +211,7 @@ class TerritoryController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -218,7 +235,7 @@ class TerritoryController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -232,7 +249,7 @@ class TerritoryController {
             $stmt = $db->query("SELECT id, nombre FROM tipos_visita ORDER BY id ASC");
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll(\PDO::FETCH_ASSOC)]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -245,7 +262,7 @@ class TerritoryController {
             $barrios = $this->barrioRepository->all();
             $this->sendJson(['success' => true, 'data' => $barrios]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
