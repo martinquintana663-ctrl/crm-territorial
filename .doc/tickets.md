@@ -42,7 +42,7 @@
   - **Problema**: Cualquier usuario anónimo en internet puede enviar `respuesta_texto`/`nombre` en `POST /api/encuestas-public/{id}/responder` y ejecutar JavaScript en el navegador del administrador al ver resultados o al correr el análisis de Gemini (`innerHTML` y `Swal.fire({html})` sin escapar + prompt injection indirecto).
   - **Fix**: Escapar todas las salidas dinámicas con `escapeHtml()` o `textContent`, y separar `system_instruction` de los textos de encuestas en los prompts de Gemini.
 
-- [ ] **SEC-HIGH-02: Bloquear respuestas públicas a encuestas cerradas/borrador y contaminación entre encuestas**
+- [x] **SEC-HIGH-02: Bloquear respuestas públicas a encuestas cerradas/borrador y contaminación entre encuestas**
   - **Archivo**: [EncuestaRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L238-L329), [L394-L454](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L394-L454).
   - **Problema**: `registrarRespuesta()` no verifica `estado = 'activa'` ni que `pregunta_id`/`opcion_id` pertenezcan a `$encuestaId`; `obtenerResultados()` agrupa solo por `pregunta_id`, permitiendo a un atacante anónimo contaminar encuestas de cualquier organización.
   - **Fix**: Exigir `estado = 'activa'` y rango de fechas vigentes, validar que cada `pregunta_id`/`opcion_id` pertenezca a `$encuestaId`, y filtrar `obtenerResultados()` por `re.encuesta_id` y `re.organizacion_id`.

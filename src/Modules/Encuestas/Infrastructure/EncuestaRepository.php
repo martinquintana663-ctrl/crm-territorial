@@ -2,6 +2,7 @@
 
 namespace App\Modules\Encuestas\Infrastructure;
 
+use App\Modules\Encuestas\Application\EncuestaResponseValidator;
 use App\Shared\Infrastructure\Database\BaseRepository;
 use App\Shared\Infrastructure\Security\TenantContext;
 use Exception;
@@ -128,11 +129,11 @@ class EncuestaRepository extends BaseRepository {
      * Get detail of a survey for public view (bypasses tenant enforce, but checks active status).
      */
     public function obtenerPublico(int $id): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM encuestas WHERE id = ? AND estado = 'activa'");
+        $stmt = $this->db->prepare("SELECT * FROM encuestas WHERE id = ?");
         $stmt->execute([$id]);
         $encuesta = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-        if (!$encuesta) {
+        if (!$encuesta || !EncuestaResponseValidator::isSurveyAvailable($encuesta)) {
             return null;
         }
 
@@ -236,14 +237,16 @@ class EncuestaRepository extends BaseRepository {
      * Submit a survey response (anonymous, identified, or crm-linked).
      */
     public function registrarRespuesta(int $encuestaId, array $pData, array $respuestas, ?int $encuestadorId = null, bool $offline = false): int {
-        // Find survey configurations
-        $stmtEnc = $this->db->prepare("SELECT organizacion_id, anonima, limitar_respuestas FROM encuestas WHERE id = ?");
+        // Find survey configurations and enforce active status + inclusive date window
+        $stmtEnc = $this->db->prepare("SELECT organizacion_id, estado, fecha_inicio, fecha_fin, anonima, limitar_respuestas FROM encuestas WHERE id = ?");
         $stmtEnc->execute([$encuestaId]);
         $enc = $stmtEnc->fetch(\PDO::FETCH_ASSOC);
 
         if (!$enc) {
-            throw new Exception("La encuesta especificada no existe.");
+            throw new \DomainException("La encuesta especificada no existe.");
         }
+
+        EncuestaResponseValidator::assertSurveyAvailable($enc);
 
         $orgId = (int)$enc['organizacion_id'];
         $dni = !empty($pData['dni']) ? trim($pData['dni']) : null;
@@ -254,20 +257,45 @@ class EncuestaRepository extends BaseRepository {
         // Check response limits if configured
         if ((int)$enc['limitar_respuestas'] === 1) {
             if ($dni !== null) {
-                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND dni = ?");
-                $stmtCheck->execute([$encuestaId, $dni]);
+                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND organizacion_id = ? AND dni = ?");
+                $stmtCheck->execute([$encuestaId, $orgId, $dni]);
                 if ((int)$stmtCheck->fetchColumn() > 0) {
-                    throw new Exception("Ya has respondido esta encuesta anteriormente (DNI registrado).");
+                    throw new \DomainException("Ya has respondido esta encuesta anteriormente (DNI registrado).");
                 }
             }
             if ($telefono !== null) {
-                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND telefono = ?");
-                $stmtCheck->execute([$encuestaId, $telefono]);
+                $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND organizacion_id = ? AND telefono = ?");
+                $stmtCheck->execute([$encuestaId, $orgId, $telefono]);
                 if ((int)$stmtCheck->fetchColumn() > 0) {
-                    throw new Exception("Ya has respondido esta encuesta anteriormente (Teléfono registrado).");
+                    throw new \DomainException("Ya has respondido esta encuesta anteriormente (Teléfono registrado).");
                 }
             }
         }
+
+        // Preload valid questions and options for this survey to prevent cross-survey contamination
+        $stmtValidPreg = $this->db->prepare("SELECT id, tipo FROM preguntas_encuesta WHERE encuesta_id = ?");
+        $stmtValidPreg->execute([$encuestaId]);
+        $validQuestionsById = [];
+        foreach ($stmtValidPreg->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $validQuestionsById[(int)$row['id']] = (string)$row['tipo'];
+        }
+
+        $validOptionsByQuestion = [];
+        if (!empty($validQuestionsById)) {
+            $qIds = array_keys($validQuestionsById);
+            $placeholders = implode(',', array_fill(0, count($qIds), '?'));
+            $stmtValidOpt = $this->db->prepare("SELECT id, pregunta_id FROM opciones_pregunta WHERE pregunta_id IN ($placeholders)");
+            $stmtValidOpt->execute($qIds);
+            foreach ($stmtValidOpt->fetchAll(\PDO::FETCH_ASSOC) as $optRow) {
+                $validOptionsByQuestion[(int)$optRow['pregunta_id']][(int)$optRow['id']] = true;
+            }
+        }
+
+        $normalizedAnswers = EncuestaResponseValidator::validateAndNormalizeAnswers(
+            $respuestas,
+            $validQuestionsById,
+            $validOptionsByQuestion
+        );
 
         // Try to automatically link with a CRM citizen if not anonymous and DNI/phone matches
         $personaId = null;
@@ -305,27 +333,17 @@ class EncuestaRepository extends BaseRepository {
             ]);
             $respId = (int)$this->db->lastInsertId();
 
-            foreach ($respuestas as $r) {
-                $pregId = (int)$r['pregunta_id'];
-                $opcId = !empty($r['opcion_id']) ? (int)$r['opcion_id'] : null;
-                $respText = isset($r['respuesta_texto']) ? trim($r['respuesta_texto']) : null;
-
-                // For multiple choice, it might submit options array
-                if (is_array($opcId)) {
-                    foreach ($opcId as $oId) {
-                        $stmtDet = $this->db->prepare("
-                            INSERT INTO respuestas_detalle (respuesta_id, pregunta_id, opcion_id, respuesta_texto)
-                            VALUES (?, ?, ?, ?)
-                        ");
-                        $stmtDet->execute([$respId, $pregId, $oId, null]);
-                    }
-                } else {
-                    $stmtDet = $this->db->prepare("
-                        INSERT INTO respuestas_detalle (respuesta_id, pregunta_id, opcion_id, respuesta_texto)
-                        VALUES (?, ?, ?, ?)
-                    ");
-                    $stmtDet->execute([$respId, $pregId, $opcId, $respText]);
-                }
+            $stmtDet = $this->db->prepare("
+                INSERT INTO respuestas_detalle (respuesta_id, pregunta_id, opcion_id, respuesta_texto)
+                VALUES (?, ?, ?, ?)
+            ");
+            foreach ($normalizedAnswers as $item) {
+                $stmtDet->execute([
+                    $respId,
+                    $item['pregunta_id'],
+                    $item['opcion_id'],
+                    $item['respuesta_texto'],
+                ]);
             }
 
             $this->db->commit();
@@ -352,8 +370,8 @@ class EncuestaRepository extends BaseRepository {
         }
 
         // Get total responses count
-        $stmtCount = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ?");
-        $stmtCount->execute([$encuestaId]);
+        $stmtCount = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND organizacion_id = ?");
+        $stmtCount->execute([$encuestaId, $tenantId]);
         $totalRespuestas = (int)$stmtCount->fetchColumn();
 
         // Get all questions
@@ -392,16 +410,18 @@ class EncuestaRepository extends BaseRepository {
 
                     if ($tipo === 'si_no') {
                         $stmtCountOpc = $this->db->prepare("
-                            SELECT COUNT(*) FROM respuestas_detalle 
-                            WHERE pregunta_id = ? AND LOWER(respuesta_texto) = ?
+                            SELECT COUNT(*) FROM respuestas_detalle rd
+                            INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
+                            WHERE rd.pregunta_id = ? AND re.encuesta_id = ? AND re.organizacion_id = ? AND LOWER(rd.respuesta_texto) = ?
                         ");
-                        $stmtCountOpc->execute([$pId, strtolower($oId)]);
+                        $stmtCountOpc->execute([$pId, $encuestaId, $tenantId, strtolower($oId)]);
                     } else {
                         $stmtCountOpc = $this->db->prepare("
-                            SELECT COUNT(*) FROM respuestas_detalle 
-                            WHERE pregunta_id = ? AND opcion_id = ?
+                            SELECT COUNT(*) FROM respuestas_detalle rd
+                            INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
+                            WHERE rd.pregunta_id = ? AND re.encuesta_id = ? AND re.organizacion_id = ? AND rd.opcion_id = ?
                         ");
-                        $stmtCountOpc->execute([$pId, $oId]);
+                        $stmtCountOpc->execute([$pId, $encuestaId, $tenantId, $oId]);
                     }
                     $cant = (int)$stmtCountOpc->fetchColumn();
                     $resData['datos'][] = [
@@ -413,24 +433,28 @@ class EncuestaRepository extends BaseRepository {
             } elseif (in_array($tipo, ['escala', 'estrellas', 'nps'])) {
                 // Numeric values average
                 $stmtAvg = $this->db->prepare("
-                    SELECT AVG(CAST(respuesta_texto AS DECIMAL(10,2))) AS promedio,
-                           MIN(CAST(respuesta_texto AS DECIMAL(10,2))) AS minimo,
-                           MAX(CAST(respuesta_texto AS DECIMAL(10,2))) AS maximo
-                    FROM respuestas_detalle
-                    WHERE pregunta_id = ? AND respuesta_texto IS NOT NULL AND respuesta_texto <> ''
+                    SELECT AVG(CAST(rd.respuesta_texto AS DECIMAL(10,2))) AS promedio,
+                           MIN(CAST(rd.respuesta_texto AS DECIMAL(10,2))) AS minimo,
+                           MAX(CAST(rd.respuesta_texto AS DECIMAL(10,2))) AS maximo
+                    FROM respuestas_detalle rd
+                    INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
+                    WHERE rd.pregunta_id = ? AND re.encuesta_id = ? AND re.organizacion_id = ?
+                      AND rd.respuesta_texto IS NOT NULL AND rd.respuesta_texto <> ''
                 ");
-                $stmtAvg->execute([$pId]);
+                $stmtAvg->execute([$pId, $encuestaId, $tenantId]);
                 $stats = $stmtAvg->fetch(\PDO::FETCH_ASSOC);
                 
                 // Histogram data for scale
                 $stmtHist = $this->db->prepare("
-                    SELECT respuesta_texto AS valor, COUNT(*) AS cantidad
-                    FROM respuestas_detalle
-                    WHERE pregunta_id = ? AND respuesta_texto IS NOT NULL AND respuesta_texto <> ''
-                    GROUP BY respuesta_texto
-                    ORDER BY CAST(respuesta_texto AS DECIMAL(10,2)) ASC
+                    SELECT rd.respuesta_texto AS valor, COUNT(*) AS cantidad
+                    FROM respuestas_detalle rd
+                    INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
+                    WHERE rd.pregunta_id = ? AND re.encuesta_id = ? AND re.organizacion_id = ?
+                      AND rd.respuesta_texto IS NOT NULL AND rd.respuesta_texto <> ''
+                    GROUP BY rd.respuesta_texto
+                    ORDER BY CAST(rd.respuesta_texto AS DECIMAL(10,2)) ASC
                 ");
-                $stmtHist->execute([$pId]);
+                $stmtHist->execute([$pId, $encuestaId, $tenantId]);
                 $histogram = $stmtHist->fetchAll(\PDO::FETCH_ASSOC);
 
                 $resData['datos'] = [
@@ -440,16 +464,17 @@ class EncuestaRepository extends BaseRepository {
                     'distribucion' => $histogram
                 ];
             } else {
-                // Free text (last 10 replies)
+                // Free text (last 15 replies)
                 $stmtText = $this->db->prepare("
                     SELECT rd.respuesta_texto, re.nombre, re.created_at
                     FROM respuestas_detalle rd
                     INNER JOIN respuestas_encuesta re ON rd.respuesta_id = re.id
-                    WHERE rd.pregunta_id = ? AND rd.respuesta_texto IS NOT NULL AND rd.respuesta_texto <> ''
+                    WHERE rd.pregunta_id = ? AND re.encuesta_id = ? AND re.organizacion_id = ?
+                      AND rd.respuesta_texto IS NOT NULL AND rd.respuesta_texto <> ''
                     ORDER BY re.created_at DESC
                     LIMIT 15
                 ");
-                $stmtText->execute([$pId]);
+                $stmtText->execute([$pId, $encuestaId, $tenantId]);
                 $resData['datos'] = $stmtText->fetchAll(\PDO::FETCH_ASSOC);
             }
 
@@ -460,14 +485,14 @@ class EncuestaRepository extends BaseRepository {
         $stmtBarrios = $this->db->prepare("
             SELECT d.barrio_id, b.nombre AS barrio_nombre, COUNT(r.id) AS cantidad
             FROM respuestas_encuesta r
-            INNER JOIN personas p ON r.persona_id = p.id
+            INNER JOIN personas p ON r.persona_id = p.id AND p.organizacion_id = ?
             INNER JOIN domicilios d ON d.persona_id = p.id
             INNER JOIN barrios b ON d.barrio_id = b.id
-            WHERE r.encuesta_id = ?
+            WHERE r.encuesta_id = ? AND r.organizacion_id = ?
             GROUP BY d.barrio_id, b.nombre
             ORDER BY cantidad DESC
         ");
-        $stmtBarrios->execute([$encuestaId]);
+        $stmtBarrios->execute([$tenantId, $encuestaId, $tenantId]);
         $barriosDist = $stmtBarrios->fetchAll(\PDO::FETCH_ASSOC);
 
         // Demographic by age & sex if linked
@@ -481,10 +506,10 @@ class EncuestaRepository extends BaseRepository {
                 SUM(CASE WHEN p.sexo = 'F' THEN 1 ELSE 0 END) AS sexo_f,
                 SUM(CASE WHEN p.sexo NOT IN ('M','F') THEN 1 ELSE 0 END) AS sexo_otro
             FROM respuestas_encuesta r
-            INNER JOIN personas p ON r.persona_id = p.id
-            WHERE r.encuesta_id = ?
+            INNER JOIN personas p ON r.persona_id = p.id AND p.organizacion_id = ?
+            WHERE r.encuesta_id = ? AND r.organizacion_id = ?
         ");
-        $stmtAges->execute([$encuestaId]);
+        $stmtAges->execute([$tenantId, $encuestaId, $tenantId]);
         $demographics = $stmtAges->fetch(\PDO::FETCH_ASSOC);
 
         return [
