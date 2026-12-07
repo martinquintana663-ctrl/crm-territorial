@@ -162,7 +162,7 @@ class UserRepository extends BaseRepository {
             FROM usuarios u
             INNER JOIN roles r ON u.rol_id = r.id
             INNER JOIN organizaciones o ON u.organizacion_id = o.id
-            LEFT JOIN sedes s ON u.sede_id = s.id
+            LEFT JOIN sedes s ON u.sede_id = s.id AND s.organizacion_id = u.organizacion_id
             WHERE u.email = ?
         ");
         $stmt->execute([$email]);
