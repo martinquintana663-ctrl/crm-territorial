@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `organizaciones` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `plan_id` tinyint(1) unsigned NOT NULL DEFAULT 1 COMMENT '1=Starter 2=Profesional 3=Elite',
   `ia_daily_limit` smallint(5) unsigned NOT NULL DEFAULT 0 COMMENT '0=IA deshabilitada',
-  `gemini_api_key` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Key propia de la org, NULL=usa key global',
+  `gemini_api_key` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Key propia de la org (cifrada), NULL=usa key global',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

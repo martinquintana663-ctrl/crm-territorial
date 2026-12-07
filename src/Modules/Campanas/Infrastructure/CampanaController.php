@@ -4,9 +4,11 @@ namespace App\Modules\Campanas\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
+use App\Shared\Infrastructure\AI\IAQuotaService;
 use Exception;
 
 class CampanaController {
@@ -284,7 +286,7 @@ class CampanaController {
             $orgSettings = $stmtOrg->fetch(\PDO::FETCH_ASSOC);
 
             $dailyLimit = (int)($orgSettings['ia_daily_limit'] ?? 0);
-            $orgApiKey = $orgSettings['gemini_api_key'] ?? null;
+            $orgApiKey = SecretCipher::decrypt($orgSettings['gemini_api_key'] ?? null);
 
             if ($dailyLimit === 0) {
                 $this->sendJson([
@@ -305,6 +307,17 @@ class CampanaController {
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
             if (!empty($apiKey)) {
+                $quotaService = new IAQuotaService($db);
+                $quota = $quotaService->consume($tenantId, (int)$user['id'], $dailyLimit);
+                if (!$quota['allowed']) {
+                    $this->sendJson([
+                        'success' => false,
+                        'error' => 'Alcanzaste el límite diario de consultas de IA para tu usuario.',
+                        'quota' => $quota,
+                    ], 429);
+                    return;
+                }
+
                 $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
                 $postData = GeminiPromptBuilder::buildCampaignAnalysisPayload($campana, $metrics);
 

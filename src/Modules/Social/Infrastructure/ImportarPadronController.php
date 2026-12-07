@@ -2,7 +2,10 @@
 
 namespace App\Modules\Social\Infrastructure;
 
+use App\Modules\Social\Application\GeocodeBudget;
 use App\Modules\Social\Application\PadronHelper;
+use App\Shared\Infrastructure\Security\ImportLimitException;
+use App\Shared\Infrastructure\Security\ImportLimitsGuard;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Database\PDOConnection;
@@ -83,8 +86,13 @@ class ImportarPadronController {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
 
-        if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) {
-            $this->sendJson(['success' => false, 'error' => 'No se subió ningún archivo válido.'], 400);
+        $guard = new ImportLimitsGuard();
+        $geocodeBudget = new GeocodeBudget();
+
+        try {
+            $guard->validateUploadedCsv($_FILES['archivo'] ?? []);
+        } catch (ImportLimitException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], $e->getHttpStatus());
             return;
         }
 
@@ -126,7 +134,7 @@ class ImportarPadronController {
             return;
         }
 
-        $firstLine = fgets($handle);
+        $firstLine = fgets($handle, $guard->getMaxLineBytes());
         if (!$firstLine) {
             fclose($handle);
             $this->sendJson(['success' => false, 'error' => 'El archivo está vacío.'], 400);
@@ -139,10 +147,18 @@ class ImportarPadronController {
         }
 
         rewind($handle);
-        $rawHeaders = fgetcsv($handle, 0, $separator);
+        $rawHeaders = fgetcsv($handle, $guard->getMaxLineBytes(), $separator);
         if (!$rawHeaders) {
             fclose($handle);
             $this->sendJson(['success' => false, 'error' => 'No se pudieron leer los encabezados del archivo.'], 400);
+            return;
+        }
+
+        try {
+            $guard->validateCsvHeader($rawHeaders);
+        } catch (ImportLimitException $e) {
+            fclose($handle);
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], $e->getHttpStatus());
             return;
         }
 
@@ -269,6 +285,7 @@ class ImportarPadronController {
         $errorCount = 0;
         $errors = [];
         $rowNumber = 1;
+        $dataRowNumber = 0;
 
         // Prepared statements for performance
         $stmtFindPersona = $db->prepare("
@@ -321,8 +338,18 @@ class ImportarPadronController {
             WHERE p.organizacion_id = ? AND d.barrio_id = ? AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
         ");
 
-        while (($row = fgetcsv($handle, 0, $separator)) !== false) {
+        while (($row = fgetcsv($handle, $guard->getMaxLineBytes(), $separator)) !== false) {
+            $dataRowNumber++;
             $rowNumber++;
+
+            try {
+                $guard->validateCsvRow($row, $dataRowNumber);
+            } catch (ImportLimitException $e) {
+                fclose($handle);
+                $this->sendJson(['success' => false, 'error' => $e->getMessage()], $e->getHttpStatus());
+                return;
+            }
+
             $row = array_map($convertToUtf8, $row);
 
             if (count($row) < count($headers)) {
@@ -333,7 +360,9 @@ class ImportarPadronController {
             $dni = PadronHelper::normalizeDni($rawDni);
             if ($dni === '') {
                 $errorCount++;
-                $errors[] = "Fila $rowNumber: Campo DNI vacío o inválido.";
+                if (count($errors) < 50) {
+                    $errors[] = "Fila $rowNumber: Campo DNI vacío o inválido.";
+                }
                 continue;
             }
 
@@ -399,7 +428,9 @@ class ImportarPadronController {
 
             if (empty($nombre) || empty($apellido)) {
                 $errorCount++;
-                $errors[] = "Fila $rowNumber (DNI $dni): Nombre o Apellido no se pudo extraer o está vacío.";
+                if (count($errors) < 50) {
+                    $errors[] = "Fila $rowNumber (DNI $dni): Nombre o Apellido no se pudo extraer o está vacío.";
+                }
                 continue;
             }
 
@@ -446,7 +477,7 @@ class ImportarPadronController {
                 }
 
                 if (!empty($escuela)) {
-                    $this->resolveSchoolCoordinates($db, $tenantId, $escuela, $escuelaDireccion, $localidad, $skipGeocoding);
+                    $this->resolveSchoolCoordinates($db, $tenantId, $escuela, $escuelaDireccion, $localidad, $skipGeocoding, $geocodeBudget);
                 }
 
                 $stmtFindPersona->execute([$tenantId, $dni, $dni]);
@@ -487,7 +518,7 @@ class ImportarPadronController {
                             if (!$addressChanged && $hasExistingCoords && ($latInput === null || $lngInput === null)) {
                                 $coords = ['lat' => (float)$existingDom['latitud'], 'lng' => (float)$existingDom['longitud']];
                             } else {
-                                $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                                $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding, $geocodeBudget);
                             }
 
                             $stmtUpdateDomicilio->execute([
@@ -500,7 +531,7 @@ class ImportarPadronController {
                                 (int)$existingDom['id']
                             ]);
                         } else {
-                            $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                            $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding, $geocodeBudget);
                             $stmtInsertDomicilio->execute([
                                 $personaId,
                                 $calle,
@@ -533,7 +564,7 @@ class ImportarPadronController {
                     $personaId = (int)$db->lastInsertId();
 
                     if (!empty($calle) && $barrioId) {
-                        $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding);
+                        $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding, $geocodeBudget);
                         $stmtInsertDomicilio->execute([
                             $personaId,
                             $calle,
@@ -553,7 +584,9 @@ class ImportarPadronController {
                     $db->rollBack();
                 }
                 $errorCount++;
-                $errors[] = "Fila $rowNumber (DNI $dni): " . $e->getMessage();
+                if (count($errors) < 50) {
+                    $errors[] = "Fila $rowNumber (DNI $dni): " . $e->getMessage();
+                }
             }
         }
 
@@ -588,7 +621,9 @@ class ImportarPadronController {
                 'updated' => $updatedCount,
                 'protected_domicilios' => $protectedDomiciliosCount,
                 'errors_count' => $errorCount,
-                'errors' => array_slice($errors, 0, 50)
+                'errors' => array_slice($errors, 0, 50),
+                'geocoded_calls' => $geocodeBudget->getCallsUsed(),
+                'geocode_cap_reached' => $geocodeBudget->isExhausted()
             ]
         ]);
     }
@@ -747,7 +782,7 @@ class ImportarPadronController {
         return $cleaned;
     }
 
-    private function resolveSchoolCoordinates($db, int $tenantId, ?string $nombre, ?string $direccion, string $localidad, bool $skipGeocoding = false): ?int {
+    private function resolveSchoolCoordinates($db, int $tenantId, ?string $nombre, ?string $direccion, string $localidad, bool $skipGeocoding = false, ?GeocodeBudget $budget = null): ?int {
         if (empty($nombre)) return null;
 
         $stmt = $db->prepare("SELECT id, activa, direccion FROM escuelas_votacion WHERE organizacion_id = ? AND nombre = ? AND localidad = ?");
@@ -774,7 +809,16 @@ class ImportarPadronController {
             $queryAddress = !empty($direccion) ? $direccion : $nombre;
             if (!empty($queryAddress)) {
                 $cleanedSchoolName = $this->cleanSchoolNameForGeocoding($queryAddress);
-                $latLng = $this->geocodeAddress($cleanedSchoolName, $localidad);
+                $schoolCacheKey = $tenantId . '||school||' . strtolower($cleanedSchoolName . '||' . $localidad);
+                if (array_key_exists($schoolCacheKey, self::$inMemoryGeocodeCache)) {
+                    $latLng = self::$inMemoryGeocodeCache[$schoolCacheKey];
+                } elseif ($budget === null || $budget->consume()) {
+                    usleep(300000);
+                    $latLng = $this->geocodeAddress($cleanedSchoolName, $localidad);
+                    self::$inMemoryGeocodeCache[$schoolCacheKey] = $latLng;
+                } else {
+                    $latLng = null;
+                }
                 if ($latLng) {
                     $lat = $latLng['lat'];
                     $lng = $latLng['lng'];
@@ -812,6 +856,7 @@ class ImportarPadronController {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);
         curl_setopt($ch, CURLOPT_TIMEOUT, 2);
         curl_setopt($ch, CURLOPT_USERAGENT, 'CRMTerritorialApp/1.0 (martin@esperanza.org)');
 
@@ -831,7 +876,7 @@ class ImportarPadronController {
         return null;
     }
 
-    private function resolveCoordinates($db, $stmtBarrioCenter, int $tenantId, int $barrioId, ?float $latInput, ?float $lngInput, string $calle, string $localidad, bool $skipGeocoding = false): array {
+    private function resolveCoordinates($db, $stmtBarrioCenter, int $tenantId, int $barrioId, ?float $latInput, ?float $lngInput, string $calle, string $localidad, bool $skipGeocoding = false, ?GeocodeBudget $budget = null): array {
         if ($latInput !== null && $lngInput !== null) {
             return ['lat' => $latInput, 'lng' => $lngInput];
         }
@@ -851,8 +896,11 @@ class ImportarPadronController {
             return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
         }
 
-        if (isset(self::$inMemoryGeocodeCache[$cacheKey])) {
+        if (array_key_exists($cacheKey, self::$inMemoryGeocodeCache)) {
             $coords = self::$inMemoryGeocodeCache[$cacheKey];
+            if ($coords === null) {
+                return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
+            }
             return [
                 'lat' => $coords['lat'] + (mt_rand(-200, 200) / 1000000),
                 'lng' => $coords['lng'] + (mt_rand(-200, 200) / 1000000)
@@ -878,6 +926,10 @@ class ImportarPadronController {
             ];
         }
 
+        if ($budget !== null && !$budget->consume()) {
+            return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
+        }
+
         usleep(300000);
         $latLng = $this->geocodeAddress($cleanAddress, $localidad);
 
@@ -889,6 +941,7 @@ class ImportarPadronController {
             ];
         }
 
+        self::$inMemoryGeocodeCache[$cacheKey] = null;
         return $this->getFallbackCenterCoordinates($db, $stmtBarrioCenter, $tenantId, $barrioId, $localidad);
     }
 

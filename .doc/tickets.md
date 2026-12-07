@@ -101,7 +101,7 @@
   - **Archivos**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L12-L45), [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L42), [CampanaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaController.php#L41).
   - **Fix**: Emitir y validar token CSRF por sesión en todos los métodos mutantes, validar `Origin`/`Referer`, reemplazar `Access-Control-Allow-Origin: *` por el origen configurado, y exigir `Content-Type: application/json`.
 
-- [ ] **SEC-MED-05: Unificar cuota diaria de IA (`ia_usage_diario`) y proteger `GEMINI_API_KEY`**
+- [x] **SEC-MED-05: Unificar cuota diaria de IA (`ia_usage_diario`) y proteger `GEMINI_API_KEY`**
   - **Archivos**: [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L320-L376), [CampanaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaController.php#L263-L311), [ChatIAController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ChatIAController.php#L167).
   - **Fix**: Extraer un `IAQuotaService` atómico para los 3 controladores de IA, cifrar `organizaciones.gemini_api_key` en reposo, y enviar la clave por header `x-goog-api-key` en lugar de `?key=` en la URL.
 
@@ -109,7 +109,7 @@
   - **Archivo**: [EncuestaRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L130-L151), [L249-L270](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L249-L270).
   - **Fix**: Reemplazar `SELECT *` por columnas públicas explícitas, usar tokens/UUID en URLs públicas, agregar rate limit (y también en `/api/auth/login`), exigir datos cuando `anonima = 0` y unificar mensajes de error.
 
-- [ ] **SEC-MED-07: Acotar importaciones CSV/JSON y geocodificación Nominatim para evitar timeouts en Hostinger**
+- [x] **SEC-MED-07: Acotar importaciones CSV/JSON y geocodificación Nominatim para evitar timeouts en Hostinger**
   - **Archivos**: [ImportarPadronController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L323), [L878](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L878), [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L192).
   - **Fix**: Poner límites estrictos de tamaño/filas/columnas por request y limitar o desacoplar las llamadas síncronas con `usleep(300000)` a Nominatim.
 
@@ -125,7 +125,7 @@
   - **Archivos**: 91 bloques `catch` en los 10 controladores (ej. [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L174), [SocialController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1307)).
   - **Fix**: Loguear el error real con `error_log()` y devolver un mensaje genérico cuando `Config::isDebug()` sea `false`.
 
-- [ ] **SEC-LOW-02: Validar proxy de confianza en `AuditLogger` y `X-Forwarded-Proto`**
+- [x] **SEC-LOW-02: Validar proxy de confianza en `AuditLogger` y `X-Forwarded-Proto`**
   - **Archivos**: [AuditLogger.php](file:///c:/xampp/htdocs/crm_territorial/src/Shared/Infrastructure/Security/AuditLogger.php#L19-L21), [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L22-L28).
   - **Fix**: Usar `REMOTE_ADDR` por defecto y solo aceptar headers `X-Forwarded-*` desde una lista explícita `TRUSTED_PROXIES`, validando la IP con `filter_var`.
 

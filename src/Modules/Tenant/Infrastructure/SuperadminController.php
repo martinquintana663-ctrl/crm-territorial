@@ -4,6 +4,7 @@ namespace App\Modules\Tenant\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use Exception;
 
@@ -342,6 +343,11 @@ class SuperadminController {
             return;
         }
 
+        if (!$clearApiKey && $apiKey !== null && strlen($apiKey) > 256) {
+            $this->sendJson(['success' => false, 'error' => 'La API Key de Gemini no puede superar los 256 caracteres.'], 400);
+            return;
+        }
+
         try {
             // Verify organization exists
             $stmtCheck = $this->db->prepare("SELECT nombre FROM organizaciones WHERE id = ?");
@@ -362,12 +368,13 @@ class SuperadminController {
                 ");
                 $stmt->execute([$planId, $iaLimit, $id]);
             } elseif (!empty($apiKey)) {
+                $encryptedApiKey = SecretCipher::encrypt($apiKey);
                 $stmt = $this->db->prepare("
                     UPDATE organizaciones 
                     SET plan_id = ?, ia_daily_limit = ?, gemini_api_key = ? 
                     WHERE id = ?
                 ");
-                $stmt->execute([$planId, $iaLimit, $apiKey, $id]);
+                $stmt->execute([$planId, $iaLimit, $encryptedApiKey, $id]);
             } else {
                 // Do not touch gemini_api_key if not provided
                 $stmt = $this->db->prepare("
