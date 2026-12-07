@@ -6,6 +6,7 @@ use App\Modules\Social\Application\PadronHelper;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Storage\StoragePath;
+use App\Shared\Infrastructure\Storage\UploadSecurity;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Modules\Territory\Infrastructure\DomicilioRepository;
 use App\Modules\Territory\Infrastructure\BarrioRepository;
@@ -1265,14 +1266,33 @@ class SocialController {
      */
     public function subirArchivoGestion(int $id): void {
         $this->enforceAuth();
-        
-        if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) {
+
+        if (
+            !isset($_FILES['archivo'])
+            || !is_array($_FILES['archivo'])
+            || !is_int($_FILES['archivo']['error'] ?? null)
+            || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK
+            || !is_string($_FILES['archivo']['name'] ?? null)
+            || !is_string($_FILES['archivo']['tmp_name'] ?? null)
+        ) {
             $this->sendJson(['success' => false, 'error' => 'Error al subir el archivo.'], 400);
             return;
         }
 
         $file = $_FILES['archivo'];
         $tenantId = TenantContext::getTenantId();
+
+        // Validate size, extension allowlist, and real MIME via finfo (SEC-HIGH-07)
+        try {
+            $validated = UploadSecurity::validateUpload($file['tmp_name'], $file['name']);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+            return;
+        } catch (\Throwable $e) {
+            error_log('[SocialController::subirArchivoGestion] Validation error: ' . $e->getMessage());
+            $this->sendJson(['success' => false, 'error' => 'No se pudo validar el archivo subido.'], 500);
+            return;
+        }
 
         // Ensure upload directory exists with restrictive permissions (0750)
         try {
@@ -1283,8 +1303,7 @@ class SocialController {
             return;
         }
 
-        $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
-        $safeName = md5(uniqid('', true)) . ($extension !== '' ? '.' . $extension : '');
+        $safeName = $validated['storedName'];
         $destPath = $uploadDir . DIRECTORY_SEPARATOR . $safeName;
 
         if (!move_uploaded_file($file['tmp_name'], $destPath)) {
@@ -1295,15 +1314,15 @@ class SocialController {
         try {
             $userId = TenantContext::getCurrentUser()['id'];
             $this->gestionRepository->registrarArchivo(
-                $id, 
-                $userId, 
-                $file['name'], 
-                $tenantId . '/gestiones/' . $safeName, 
-                $file['size'], 
-                $file['type']
+                $id,
+                $userId,
+                $validated['safeOriginalName'],
+                $tenantId . '/gestiones/' . $safeName,
+                $validated['size'],
+                $validated['mime']
             );
-            
-            AuditLogger::log('alta', "Subido archivo a gestión ID $id ({$file['name']})");
+
+            AuditLogger::log('alta', "Subido archivo a gestión ID $id ({$validated['safeOriginalName']})");
             $this->sendJson(['success' => true, 'message' => 'Archivo subido correctamente.']);
         } catch (\Throwable $e) {
             // Rollback physical file if DB fails
@@ -1317,7 +1336,7 @@ class SocialController {
      */
     public function descargarArchivo(int $id): void {
         $this->enforceAuth();
-        
+
         try {
             $archivo = $this->gestionRepository->obtenerArchivo($id);
             if (!$archivo) {
@@ -1334,9 +1353,19 @@ class SocialController {
                 return;
             }
 
-            // Output file
-            header('Content-Type: ' . $archivo['tipo_mime']);
-            header('Content-Disposition: inline; filename="' . basename($archivo['nombre_original']) . '"');
+            // Re-detect safe MIME (fail-closed to octet-stream) and harden headers (SEC-HIGH-07)
+            $safeMime = UploadSecurity::resolveSafeDownloadMime($path);
+            $safeDownloadName = UploadSecurity::sanitizeDownloadFilename((string) ($archivo['nombre_original'] ?? 'archivo'));
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            header('Content-Type: ' . $safeMime);
+            header('Content-Disposition: attachment; filename="' . $safeDownloadName . '"');
+            header('X-Content-Type-Options: nosniff');
+            header("Content-Security-Policy: default-src 'none'; sandbox");
+            header('Cache-Control: private, no-store');
             header('Content-Length: ' . filesize($path));
             readfile($path);
         } catch (\Throwable $e) {

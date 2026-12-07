@@ -67,7 +67,7 @@
   - **Problema**: Faltan validaciones de `organizacion_id` para `puntero_id`, `persona_id` en notas/visitas, `gestion_id` al subir archivos, `tipo_gestion_id`, `sede_id` en `actualizarUsuario()`, y caché de coordenadas en `ImportarPadronController`.
   - **Fix**: Validar pertenencia al tenant antes de escribir en cada método y agregar filtros `organizacion_id` en los `JOIN` y consultas de geocodificación.
 
-- [ ] **SEC-HIGH-07: Corregir XSS almacenado en subida/descarga de archivos adjuntos**
+- [x] **SEC-HIGH-07: Corregir XSS almacenado en subida/descarga de archivos adjuntos**
   - **Archivo**: [SocialController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1265-L1341).
   - **Problema**: Acepta cualquier extensión y guarda el `$_FILES['archivo']['type']` del cliente sin verificar, luego sirve el archivo `inline` con ese `Content-Type` y sin `X-Content-Type-Options: nosniff` ni CSP (permite subir HTML/SVG ejecutable en el mismo origen). Además el nombre en `Content-Disposition` no está sanitizado.
   - **Fix**: Imponer límite de tamaño en servidor, lista blanca estricta de extensiones + detección MIME real con `finfo_file()`, servir con `Content-Disposition: attachment` (nombre sanitizado), `X-Content-Type-Options: nosniff` y `Content-Security-Policy: default-src 'none'; sandbox`.
@@ -76,7 +76,7 @@
   - **Archivos**: [public/js/components/toast.js](file:///c:/xampp/htdocs/crm_territorial/public/js/components/toast.js#L29-L40), [gestion-detalle.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/gestion-detalle.js#L184-L470), [territorio.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/territorio.js#L253-L571), [campanas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/campanas.js), [personas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/personas.js), [responder-encuesta.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/responder-encuesta.js), [habitantes.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/habitantes.js).
   - **Fix**: Crear un helper compartido `public/js/utils/escape.js`, escapar toda interpolación HTML o migrar a `textContent`/`.value`, y reemplazar `printWindow.document.write()` por construcción segura de DOM.
 
-- [ ] **SEC-HIGH-09: Bloquear escalación de privilegios a `Administrador` (`rol_id = 2`) en `UserRepository`**
+- [x] **SEC-HIGH-09: Bloquear escalación de privilegios a `Administrador` (`rol_id = 2`) en `UserRepository`**
   - **Archivo**: [UserRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Tenant/Infrastructure/UserRepository.php#L78-L89), [L149](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Tenant/Infrastructure/UserRepository.php#L149), [L216-L248](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Tenant/Infrastructure/UserRepository.php#L216-L248), [L283](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Tenant/Infrastructure/UserRepository.php#L283).
   - **Problema**: Solo se bloquea `rol_id = 1` (SuperAdmin); cualquier rol personalizado con `usuarios.crear` puede auto-promoverse a `rol_id = 2` (Administrador) o resetear/desactivar admins existentes.
   - **Fix**: Prohibir auto-cambio de `rol_id`, exigir que los permisos del rol asignado sean subconjunto de los del usuario actual (restringiendo `rol_id = 2` a Admin/SuperAdmin), e impedir editar/resetear/desactivar usuarios con mayores privilegios.
