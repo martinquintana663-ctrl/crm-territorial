@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 let activeView = 'list'; // 'list' | 'dashboard' | 'editor'
 let currentTab = 'general'; // 'general' | 'objetivos' | 'equipos' | 'agenda' | 'segmentacion' | 'mapa' | 'ia_comparador'
@@ -1382,18 +1383,21 @@ async function handleIAStrategistSubmit() {
 
         if (json.success && json.analysis) {
             const analysis = json.analysis;
+            const alertas = Array.isArray(analysis.alertas) ? analysis.alertas : [];
+            const oportunidades = Array.isArray(analysis.oportunidades) ? analysis.oportunidades : [];
+            const recomendaciones = Array.isArray(analysis.recomendaciones) ? analysis.recomendaciones : [];
             body.innerHTML = `
                 <!-- Resumen -->
                 <div style="padding:12px; background:rgba(139,92,246,0.06); border:1px solid rgba(139,92,246,0.15); border-radius:6px; font-size:13px; line-height:1.6; color:var(--text-primary);">
                     <strong>Resumen Ejecutivo:</strong>
-                    <div style="margin-top:6px; white-space:pre-wrap;">${analysis.resumen}</div>
+                    <div style="margin-top:6px; white-space:pre-wrap;">${escapeHtml(analysis.resumen)}</div>
                 </div>
 
                 <!-- Alertas -->
                 <div style="padding:12px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.15); border-radius:6px; font-size:13px; color:var(--text-primary);">
                     <strong style="color:var(--danger);">Alertas / Desvíos:</strong>
                     <ul style="margin:6px 0 0 0; padding-left:16px;">
-                        ${analysis.alertas.map(a => `<li>${a}</li>`).join('')}
+                        ${alertas.map(a => `<li>${escapeHtml(a)}</li>`).join('')}
                     </ul>
                 </div>
 
@@ -1401,7 +1405,7 @@ async function handleIAStrategistSubmit() {
                 <div style="padding:12px; background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.15); border-radius:6px; font-size:13px; color:var(--text-primary);">
                     <strong style="color:var(--success);">Zonas de Oportunidad:</strong>
                     <ul style="margin:6px 0 0 0; padding-left:16px;">
-                        ${analysis.oportunidades.map(o => `<li>${o}</li>`).join('')}
+                        ${oportunidades.map(o => `<li>${escapeHtml(o)}</li>`).join('')}
                     </ul>
                 </div>
 
@@ -1409,12 +1413,12 @@ async function handleIAStrategistSubmit() {
                 <div style="padding:12px; background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:6px; font-size:13px; color:var(--text-primary);">
                     <strong>Planes de Acción Recomendados:</strong>
                     <ul style="margin:6px 0 0 0; padding-left:16px;">
-                        ${analysis.recomendaciones.map(r => `<li>${r}</li>`).join('')}
+                        ${recomendaciones.map(r => `<li>${escapeHtml(r)}</li>`).join('')}
                     </ul>
                 </div>
             `;
         } else {
-            body.innerHTML = `<p style="color:var(--danger); text-align:center;">Error: ${json.error || 'No se pudo generar el plan.'}</p>`;
+            body.innerHTML = `<p style="color:var(--danger); text-align:center;">Error: ${escapeHtml(json.error || 'No se pudo generar el plan.')}</p>`;
         }
     } catch (err) {
         console.error(err);

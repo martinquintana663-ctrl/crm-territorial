@@ -37,7 +37,7 @@
 
 ## Bloque 2 — Seguridad Alta (Obligatorio antes de exponer el link a internet)
 
-- [ ] **SEC-HIGH-01: Corregir XSS almacenado sin autenticación en encuestas públicas y salida de IA**
+- [x] **SEC-HIGH-01: Corregir XSS almacenado sin autenticación en encuestas públicas y salida de IA**
   - **Archivos**: [public/js/views/encuestas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/encuestas.js#L1024-L1114), [public/js/views/campanas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/campanas.js#L1385-L1415), [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L356-L386).
   - **Problema**: Cualquier usuario anónimo en internet puede enviar `respuesta_texto`/`nombre` en `POST /api/encuestas-public/{id}/responder` y ejecutar JavaScript en el navegador del administrador al ver resultados o al correr el análisis de Gemini (`innerHTML` y `Swal.fire({html})` sin escapar + prompt injection indirecto).
   - **Fix**: Escapar todas las salidas dinámicas con `escapeHtml()` o `textContent`, y separar `system_instruction` de los textos de encuestas en los prompts de Gemini.
