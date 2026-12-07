@@ -1544,7 +1544,11 @@ async function handleSyncOfflineQueue() {
         }
     }
 
-    localStorage.setItem('offline_respuestas', JSON.stringify(failedList));
+    if (failedList.length === 0) {
+        localStorage.removeItem('offline_respuestas');
+    } else {
+        localStorage.setItem('offline_respuestas', JSON.stringify(failedList));
+    }
 
     if (successCount > 0) {
         toast.success('Sincronización Completa', `Se subieron con éxito ${successCount} respuestas.`);

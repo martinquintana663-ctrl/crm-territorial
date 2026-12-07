@@ -51,7 +51,11 @@ class AuthController {
             return;
         }
 
-// Session Setup
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+
+        // Session Setup
         $_SESSION['user'] = [
             'id' => $user['id'],
             'organizacion_id' => $user['organizacion_id'],
@@ -151,20 +155,41 @@ class AuthController {
             return;
         }
 
-        $password = $_POST['password'] ?? '';
+        $currentPassword = (string)($_POST['current_password'] ?? '');
+        $password = (string)($_POST['password'] ?? '');
 
-        if (empty($password) || strlen($password) < 6) {
-            $this->sendJson(['success' => false, 'error' => 'La contraseña debe tener al menos 6 caracteres.'], 400);
+        if ($currentPassword === '') {
+            $this->sendJson(['success' => false, 'error' => 'Debés ingresar tu contraseña actual.'], 400);
+            return;
+        }
+
+        if (mb_strlen($password, 'UTF-8') < 10) {
+            $this->sendJson(['success' => false, 'error' => 'La nueva contraseña debe tener al menos 10 caracteres.'], 400);
             return;
         }
 
         try {
+            $storedHash = $this->userRepository->findActivePasswordHashById((int)$currentUser['id']);
+            if ($storedHash === null || !password_verify($currentPassword, $storedHash)) {
+                AuditLogger::log('modificacion', "Intento fallido de cambio de contraseña: contraseña actual incorrecta o usuario inactivo");
+                $this->sendJson(['success' => false, 'error' => 'La contraseña actual es incorrecta.'], 403);
+                return;
+            }
+
+            if (password_verify($password, $storedHash)) {
+                $this->sendJson(['success' => false, 'error' => 'La nueva contraseña debe ser diferente a la actual.'], 400);
+                return;
+            }
+
             $success = $this->userRepository->cambiarPropiaPassword((int)$currentUser['id'], $password);
             if ($success) {
-                // Update session state
+                // Update session state and rotate session ID
                 $_SESSION['user']['debe_cambiar_password'] = 0;
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_regenerate_id(true);
+                }
                 TenantContext::setCurrentUser($_SESSION['user']);
-                
+
                 AuditLogger::log('modificacion', "Contraseña cambiada por el propio usuario");
                 $this->sendJson(['success' => true, 'message' => 'Contraseña cambiada con éxito.']);
             } else {

@@ -35,7 +35,10 @@ class GlobalStore {
         });
     }
 
-    clearUser() {
+    clearUser({ clearOffline = false } = {}) {
+        if (clearOffline) {
+            localStorage.removeItem('offline_respuestas');
+        }
         this.setUser(null);
     }
 }

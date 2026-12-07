@@ -93,7 +93,7 @@
   - **Archivos**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L48-L50), [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L55-L69).
   - **Fix**: Agregar columna `session_version` (o verificación indexada por request) para comprobar `u.estado = 'activo'`, `o.estado = 'activo'` y `session_version`, invalidando sesiones al desactivar usuarios, suspender organizaciones o resetear contraseñas.
 
-- [ ] **SEC-MED-03: Exigir contraseña actual en `changePassword` y regenerar ID de sesión**
+- [x] **SEC-MED-03: Exigir contraseña actual en `changePassword` y regenerar ID de sesión**
   - **Archivo**: [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L55-L72), [L147-L176](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L147-L176).
   - **Fix**: Validar `current_password` con `password_verify()`, subir mínimo a 10-12 caracteres, y llamar `session_regenerate_id(true)` en `login()` y `changePassword()`.
 
@@ -113,11 +113,11 @@
   - **Archivos**: [ImportarPadronController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L323), [L878](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L878), [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L192).
   - **Fix**: Poner límites estrictos de tamaño/filas/columnas por request y limitar o desacoplar las llamadas síncronas con `usleep(300000)` a Nominatim.
 
-- [ ] **SEC-MED-08: Corregir verificación TLS de MySQL (`PDOConnection.php`)**
+- [x] **SEC-MED-08: Corregir verificación TLS de MySQL (`PDOConnection.php`)**
   - **Archivo**: [PDOConnection.php](file:///c:/xampp/htdocs/crm_territorial/src/Shared/Infrastructure/Database/PDOConnection.php#L36-L49).
   - **Fix**: Mantener `ATTR_SSL_VERIFY_SERVER_CERT => true` cuando `DB_SSL=true` y requerir CA válida (fallar cerrado si falta).
 
-- [ ] **SEC-MED-09: Fijar/auto-alojar librerías CDN con SRI y proteger PII offline en `localStorage`**
+- [x] **SEC-MED-09: Fijar/auto-alojar librerías CDN con SRI y proteger PII offline en `localStorage`**
   - **Archivos**: [public/index.html](file:///c:/xampp/htdocs/crm_territorial/public/index.html#L13-L22), [territorio.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/territorio.js#L385-L389), [encuestas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/encuestas.js#L1470-L1546).
   - **Fix**: Auto-alojar `lucide`, `leaflet`, `leaflet.heat` y `sweetalert2` en `public/vendor/` (o fijar versiones exactas con `integrity` SHA-384), y cifrar o limpiar `offline_respuestas` al cerrar sesión.
 

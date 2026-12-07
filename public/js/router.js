@@ -275,15 +275,32 @@ class Router {
                     <div class="glass-card">
                         <form id="force-password-form">
                             <div class="form-group">
+                                <label for="current-password" class="form-label">Contraseña Actual</label>
+                                <div class="input-container">
+                                    <input 
+                                        type="password" 
+                                        id="current-password" 
+                                        class="form-input" 
+                                        placeholder="Ingresá tu contraseña actual" 
+                                        required 
+                                        autocomplete="current-password"
+                                    >
+                                    <span class="input-icon">
+                                        <i data-lucide="key-round"></i>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
                                 <label for="new-password" class="form-label">Nueva Contraseña</label>
                                 <div class="input-container">
                                     <input 
                                         type="password" 
                                         id="new-password" 
                                         class="form-input" 
-                                        placeholder="Mínimo 6 caracteres" 
+                                        placeholder="Mínimo 10 caracteres" 
                                         required 
-                                        minlength="6"
+                                        minlength="10"
                                         autocomplete="new-password"
                                     >
                                     <span class="input-icon">
@@ -299,9 +316,9 @@ class Router {
                                         type="password" 
                                         id="confirm-password" 
                                         class="form-input" 
-                                        placeholder="Repetir nueva contraseña" 
+                                        placeholder="Repetir nueva contraseña (mínimo 10 caracteres)" 
                                         required 
-                                        minlength="6"
+                                        minlength="10"
                                         autocomplete="new-password"
                                     >
                                     <span class="input-icon">
@@ -351,7 +368,7 @@ class Router {
                 });
                 const data = await response.json();
                 if (data.success) {
-                    store.clearUser();
+                    store.clearUser({ clearOffline: true });
                 }
             } catch (err) {
                 console.error(err);
@@ -361,16 +378,22 @@ class Router {
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const currentPassword = document.getElementById('current-password').value;
             const password = document.getElementById('new-password').value;
             const confirm = document.getElementById('confirm-password').value;
+
+            if (!currentPassword) {
+                toast.error('Error', 'Debés ingresar tu contraseña actual.');
+                return;
+            }
 
             if (password !== confirm) {
                 toast.error('Error', 'Las contraseñas no coinciden.');
                 return;
             }
 
-            if (password.length < 6) {
-                toast.error('Error', 'La contraseña debe tener al menos 6 caracteres.');
+            if (password.length < 10) {
+                toast.error('Error', 'La contraseña debe tener al menos 10 caracteres.');
                 return;
             }
 
@@ -379,6 +402,7 @@ class Router {
 
             try {
                 const params = new URLSearchParams();
+                params.append('current_password', currentPassword);
                 params.append('password', password);
 
                 const response = await fetch(`${apiBase}/auth/change-password`, {

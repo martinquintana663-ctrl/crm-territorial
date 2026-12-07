@@ -405,6 +405,16 @@ class UserRepository extends BaseRepository {
     }
 
     /**
+     * Fetch password hash for an active user by ID (works for tenant users and SuperAdmin).
+     */
+    public function findActivePasswordHashById(int $id): ?string {
+        $stmt = $this->db->prepare("SELECT password_hash FROM usuarios WHERE id = ? AND estado = 'activo'");
+        $stmt->execute([$id]);
+        $hash = $stmt->fetchColumn();
+        return is_string($hash) && $hash !== '' ? $hash : null;
+    }
+
+    /**
      * Change user's own password during forced redirection. Sets debe_cambiar_password = 0.
      */
     public function cambiarPropiaPassword(int $id, string $nuevaPassword): bool {
@@ -412,8 +422,9 @@ class UserRepository extends BaseRepository {
         $stmt = $this->db->prepare("
             UPDATE usuarios 
             SET password_hash = ?, debe_cambiar_password = 0 
-            WHERE id = ?
+            WHERE id = ? AND estado = 'activo'
         ");
-        return $stmt->execute([$hash, $id]);
+        $stmt->execute([$hash, $id]);
+        return $stmt->rowCount() > 0;
     }
 }

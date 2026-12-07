@@ -385,6 +385,8 @@ async function loadHeatmapPlugin() {
     return new Promise((resolve) => {
         const script = document.createElement('script');
         script.src = 'https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js';
+        script.integrity = 'sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0';
+        script.crossOrigin = 'anonymous';
         script.onload = () => resolve(true);
         script.onerror = () => resolve(false);
         document.head.appendChild(script);
