@@ -24,6 +24,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 store.clearUser();
             }
+        } else if (response.status === 401 || response.status === 403) {
+            store.clearUser({ clearOffline: true });
         } else {
             store.clearUser();
         }

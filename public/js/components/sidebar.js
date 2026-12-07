@@ -162,7 +162,7 @@ async function handleLogout(button) {
 
         if (data.success) {
             toast.success('Sesión Cerrada', 'Hasta luego.');
-            store.clearUser();
+            store.clearUser({ clearOffline: true });
         } else {
             toast.error('Error', 'Ocurrió un error al cerrar la sesión.');
             if (button) button.disabled = false;
