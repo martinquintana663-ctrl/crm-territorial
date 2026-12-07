@@ -85,11 +85,11 @@
 
 ## Bloque 3 — Seguridad Media y Baja
 
-- [ ] **SEC-MED-01: Cambiar RBAC de `public/index.php` a *default-deny* y mover checks de `plan_id`/`superadminOnly` al backend**
+- [x] **SEC-MED-01: Cambiar RBAC de `public/index.php` a *default-deny* y mover checks de `plan_id`/`superadminOnly` al backend**
   - **Archivos**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L249-L321), [public/js/router.js](file:///c:/xampp/htdocs/crm_territorial/public/js/router.js#L12-L17), [TerritoryController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Territory/Infrastructure/TerritoryController.php).
   - **Fix**: Denegar por defecto toda ruta no listada en una allowlist pública explícita; agregar permisos para `Encuestas`, `Campanas`, `Agenda`, `Territory`, `ChatIA`, `contarMiembrosRol` y cambiar `crear/actualizar/eliminarTipoGestion` de `personas.ver` a un permiso de configuración; validar `plan_id` y restricción de `ImportarPadronController` en el servidor (también revisar `DomicilioRepository` `$isTenantTable = false` y escritura en tabla global `barrios`).
 
-- [ ] **SEC-MED-02: Implementar revocación de sesión y validación de estado vivo en DB**
+- [x] **SEC-MED-02: Implementar revocación de sesión y validación de estado vivo en DB**
   - **Archivos**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L48-L50), [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L55-L69).
   - **Fix**: Agregar columna `session_version` (o verificación indexada por request) para comprobar `u.estado = 'activo'`, `o.estado = 'activo'` y `session_version`, invalidando sesiones al desactivar usuarios, suspender organizaciones o resetear contraseñas.
 
@@ -97,7 +97,7 @@
   - **Archivo**: [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L55-L72), [L147-L176](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L147-L176).
   - **Fix**: Validar `current_password` con `password_verify()`, subir mínimo a 10-12 caracteres, y llamar `session_regenerate_id(true)` en `login()` y `changePassword()`.
 
-- [ ] **SEC-MED-04: Agregar protección CSRF, restringir CORS `*` y quitar fallback `php://input` sin `Content-Type`**
+- [x] **SEC-MED-04: Agregar protección CSRF, restringir CORS `*` y quitar fallback `php://input` sin `Content-Type`**
   - **Archivos**: [public/index.php](file:///c:/xampp/htdocs/crm_territorial/public/index.php#L12-L45), [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L42), [CampanaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaController.php#L41).
   - **Fix**: Emitir y validar token CSRF por sesión en todos los métodos mutantes, validar `Origin`/`Referer`, reemplazar `Access-Control-Allow-Origin: *` por el origen configurado, y exigir `Content-Type: application/json`.
 

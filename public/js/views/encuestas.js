@@ -1074,7 +1074,10 @@ async function handleIAAnalysis() {
     try {
         const response = await fetch(`${apiBase}/encuestas/${selectedSurvey.id}/analizar`, {
             method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
         });
         const json = await response.json();
 

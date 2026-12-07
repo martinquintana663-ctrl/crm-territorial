@@ -6,8 +6,10 @@ use App\Modules\Tenant\Infrastructure\UserRepository;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\CsrfGuard;
 use App\Shared\Infrastructure\Security\ProxyTrust;
 use App\Shared\Infrastructure\Security\RateLimiter;
+use App\Shared\Infrastructure\Security\SessionGuard;
 
 class AuthController {
     private UserRepository $userRepository;
@@ -63,7 +65,7 @@ class AuthController {
             return;
         }
 
-        if ($user['organizacion_estado'] !== 'activo') {
+        if ((int)$user['rol_id'] !== 1 && $user['organizacion_estado'] !== 'activo') {
             AuditLogger::log('login', "Intento fallido de login: organización inactiva ($email)");
             $this->sendJson(['success' => false, 'error' => 'La organización asociada está suspendida.'], 403);
             return;
@@ -78,6 +80,7 @@ class AuthController {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
+        $csrfToken = CsrfGuard::rotateToken($_SESSION);
 
         // Session Setup
         $_SESSION['user'] = [
@@ -93,7 +96,8 @@ class AuthController {
             'sede_nombre' => $user['sede_nombre'],
             'debe_cambiar_password' => (int)$user['debe_cambiar_password'],
             'plan_id' => (int)($user['plan_id'] ?? 1),
-            'permisos' => $user['permisos']
+            'permisos' => $user['permisos'],
+            'session_version' => (int)($user['session_version'] ?? 1),
         ];
 
         // Load into request-scoped TenantContext
@@ -103,6 +107,7 @@ class AuthController {
 
         $this->sendJson([
             'success' => true,
+            'csrf_token' => $csrfToken,
             'user' => [
                 'id' => $user['id'],
                 'nombre' => $user['nombre'],
@@ -124,17 +129,11 @@ class AuthController {
      * Clear active session, log, and respond.
      */
     public function logout(): void {
-        AuditLogger::log('login', "Cierre de sesión voluntario");
-        
-        $_SESSION = [];
-        if (ini_get("session.use_cookies")) {
-            $params = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000,
-                $params["path"], $params["domain"],
-                $params["secure"], $params["httponly"]
-            );
+        if (TenantContext::getCurrentUser() !== null) {
+            AuditLogger::log('login', "Cierre de sesión voluntario");
         }
-        session_destroy();
+
+        SessionGuard::destroySession();
 
         $this->sendJson(['success' => true]);
     }
@@ -150,8 +149,11 @@ class AuthController {
             return;
         }
 
+        $csrfToken = CsrfGuard::getOrCreateToken($_SESSION);
+
         $this->sendJson([
             'success' => true,
+            'csrf_token' => $csrfToken,
             'user' => [
                 'id' => $currentUser['id'],
                 'nombre' => $currentUser['nombre'],
@@ -205,17 +207,23 @@ class AuthController {
                 return;
             }
 
-            $success = $this->userRepository->cambiarPropiaPassword((int)$currentUser['id'], $password);
-            if ($success) {
-                // Update session state and rotate session ID
+            $newSessionVersion = $this->userRepository->cambiarPropiaPassword((int)$currentUser['id'], $password);
+            if ($newSessionVersion !== null) {
+                // Update session state, rotate session ID and CSRF token (revokes other devices)
                 $_SESSION['user']['debe_cambiar_password'] = 0;
+                $_SESSION['user']['session_version'] = $newSessionVersion;
                 if (session_status() === PHP_SESSION_ACTIVE) {
                     session_regenerate_id(true);
                 }
+                $csrfToken = CsrfGuard::rotateToken($_SESSION);
                 TenantContext::setCurrentUser($_SESSION['user']);
 
                 AuditLogger::log('modificacion', "Contraseña cambiada por el propio usuario");
-                $this->sendJson(['success' => true, 'message' => 'Contraseña cambiada con éxito.']);
+                $this->sendJson([
+                    'success' => true,
+                    'csrf_token' => $csrfToken,
+                    'message' => 'Contraseña cambiada con éxito.'
+                ]);
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo cambiar la contraseña.'], 500);
             }

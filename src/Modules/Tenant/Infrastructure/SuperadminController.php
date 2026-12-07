@@ -221,8 +221,19 @@ class SuperadminController {
                 return;
             }
 
+            $this->db->beginTransaction();
             $stmt = $this->db->prepare("UPDATE organizaciones SET estado = ? WHERE id = ?");
             $stmt->execute([$estado, $id]);
+
+            if ($estado !== 'activo') {
+                $stmtRevoke = $this->db->prepare("
+                    UPDATE usuarios
+                    SET session_version = session_version + 1
+                    WHERE organizacion_id = ? AND rol_id != 1
+                ");
+                $stmtRevoke->execute([$id]);
+            }
+            $this->db->commit();
 
             AuditLogger::log('modificacion', "Modificado estado de organización ID $id ($orgName) a $estado");
 
@@ -231,6 +242,9 @@ class SuperadminController {
                 'message' => "Estado de la organización '$orgName' actualizado a $estado con éxito."
             ]);
         } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SuperadminController'), 500);
         }
     }
@@ -263,7 +277,7 @@ class SuperadminController {
                 return;
             }
 
-            $stmt = $this->db->prepare("UPDATE usuarios SET estado = ? WHERE id = ?");
+            $stmt = $this->db->prepare("UPDATE usuarios SET estado = ?, session_version = session_version + 1 WHERE id = ?");
             $stmt->execute([$estado, $id]);
             
             AuditLogger::log('modificacion', "SuperAdmin cambió estado de usuario ID $id a $estado");
@@ -311,7 +325,7 @@ class SuperadminController {
             }
 
             $passwordHash = password_hash($password, PASSWORD_BCRYPT);
-            $stmt = $this->db->prepare("UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 1 WHERE id = ?");
+            $stmt = $this->db->prepare("UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 1, session_version = session_version + 1 WHERE id = ?");
             $stmt->execute([$passwordHash, $id]);
             
             AuditLogger::log('modificacion', "SuperAdmin restableció la contraseña del usuario ID $id ({$user['email']})");

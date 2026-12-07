@@ -174,16 +174,13 @@ export async function render(container) {
 
     async function linkVotante(personaId, personaNombre, personaApellido) {
         try {
-            const params = new URLSearchParams();
-            params.append('puntero_id', punteroId);
-
             const res = await fetch(`${apiBase}/social/personas/${personaId}/asignar-puntero`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify({ puntero_id: punteroId })
             });
 
             const json = await res.json();
@@ -267,16 +264,13 @@ export async function render(container) {
                 }).then(async (result) => {
                     if (result.isConfirmed) {
                         try {
-                            const params = new URLSearchParams();
-                            params.append('puntero_id', '');
-
                             const res = await fetch(`${apiBase}/social/personas/${voterId}/asignar-puntero`, {
                                 method: 'POST',
                                 headers: {
-                                    'Content-Type': 'application/x-www-form-urlencoded',
+                                    'Content-Type': 'application/json',
                                     'X-Requested-With': 'XMLHttpRequest'
                                 },
-                                body: params
+                                body: JSON.stringify({ puntero_id: '' })
                             });
 
                             const json = await res.json();

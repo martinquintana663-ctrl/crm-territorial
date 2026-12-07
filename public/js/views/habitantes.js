@@ -288,20 +288,19 @@ async function uploadChunk(chunkBlob, localidadVal, skipGeocoding, chunkIndex, i
 }
 
 async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sobreescribirDomicilios, totalFilas) {
-    const params = new URLSearchParams();
-    params.append('localidad', localidadVal);
-    params.append('nombre_archivo', nombreArchivo);
-    params.append('alcance', alcance);
-    params.append('sobreescribir_domicilios', sobreescribirDomicilios ? '1' : '0');
-    params.append('total_filas', String(totalFilas));
-
     const response = await fetch(`${apiBase}/social/importar-padron/iniciar`, {
         method: 'POST',
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest'
         },
-        body: params
+        body: JSON.stringify({
+            localidad: localidadVal,
+            nombre_archivo: nombreArchivo,
+            alcance,
+            sobreescribir_domicilios: sobreescribirDomicilios ? 1 : 0,
+            total_filas: totalFilas
+        })
     });
 
     const json = await response.json();
@@ -312,17 +311,16 @@ async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sob
 }
 
 async function finalizarImportacionBatch(importacionId, estado = 'completado') {
-    const params = new URLSearchParams();
-    params.append('importacion_id', String(importacionId));
-    params.append('estado', estado);
-
     const response = await fetch(`${apiBase}/social/importar-padron/finalizar`, {
         method: 'POST',
         headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Type': 'application/json',
             'X-Requested-With': 'XMLHttpRequest'
         },
-        body: params
+        body: JSON.stringify({
+            importacion_id: importacionId,
+            estado
+        })
     });
 
     const json = await response.json();

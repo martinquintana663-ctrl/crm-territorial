@@ -554,15 +554,13 @@ export async function render(container) {
                 const item = allGestiones.find(x => parseInt(x.id, 10) === parseInt(id, 10));
                 if (item && parseInt(item.estado_id, 10) !== newStatusId) {
                     try {
-                        const params = new URLSearchParams();
-                        params.append('estado_id', String(newStatusId));
                         const res = await fetch(`${apiBase}/social/gestiones/${id}/estado`, {
                             method: 'PUT',
                             headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'Content-Type': 'application/json',
                                 'X-Requested-With': 'XMLHttpRequest'
                             },
-                            body: params
+                            body: JSON.stringify({ estado_id: newStatusId })
                         });
                         const json = await res.json();
                         if (json.success) {
@@ -644,15 +642,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (!result.isConfirmed) return;
             try {
-                const params = new URLSearchParams();
-                params.append('estado_id', result.value);
                 const res = await fetch(`${apiBase}/social/gestiones/${id}/estado`, {
                     method: 'PUT',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ estado_id: result.value })
                 });
                 const json = await res.json();
                 if (json.success) {
@@ -1065,17 +1061,16 @@ async function handleNuevaGestionModal(cachedTipos, onSuccess) {
         if (!result.isConfirmed) return;
         const { personaId, tipoId, descripcion } = result.value;
         try {
-            const params = new URLSearchParams();
-            params.append('tipo_gestion_id', tipoId);
-            params.append('descripcion', descripcion);
-
             const res = await fetch(`${apiBase}/social/personas/${personaId}/gestiones`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify({
+                    tipo_gestion_id: tipoId,
+                    descripcion
+                })
             });
             const json = await res.json();
             if (json.success) {

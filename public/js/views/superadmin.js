@@ -358,19 +358,20 @@ export async function render(container) {
         if (!isConfirmed || !formValues) return;
 
         try {
-            const params = new URLSearchParams();
-            params.append('plan_id',       formValues.plan_id);
-            params.append('ia_daily_limit', formValues.ia_daily_limit);
-            if (formValues.gemini_api_key) params.append('gemini_api_key', formValues.gemini_api_key);
-            if (formValues.clear_api_key)  params.append('clear_api_key', 1);
+            const payload = {
+                plan_id: formValues.plan_id,
+                ia_daily_limit: formValues.ia_daily_limit
+            };
+            if (formValues.gemini_api_key) payload.gemini_api_key = formValues.gemini_api_key;
+            if (formValues.clear_api_key)  payload.clear_api_key = 1;
 
             const res = await fetch(`${apiBase}/superadmin/organizaciones/${orgId}/plan`, {
                 method: 'PUT',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify(payload)
             });
             const json = await res.json();
 
@@ -408,16 +409,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
-                    const params = new URLSearchParams();
-                    params.append('estado', newStatus);
-
                     const res = await fetch(`${apiBase}/superadmin/organizaciones/${id}/estado`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ estado: newStatus })
                     });
 
                     const json = await res.json();
@@ -456,16 +454,13 @@ export async function render(container) {
         }).then(async (result) => {
             if (result.isConfirmed) {
                 try {
-                    const params = new URLSearchParams();
-                    params.append('estado', newStatus);
-
                     const res = await fetch(`${apiBase}/superadmin/usuarios/${adminId}/estado`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ estado: newStatus })
                     });
 
                     const json = await res.json();
@@ -594,26 +589,25 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const data = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('nombre', data.nombre);
-                    if (data.cuit) params.append('cuit', data.cuit);
-                    if (data.email) params.append('email', data.email);
-                    if (data.telefono) params.append('telefono', data.telefono);
-                    if (data.direccion) params.append('direccion', data.direccion);
-
-                    // Add Admin Details
-                    params.append('admin_nombre', data.adminNombre);
-                    params.append('admin_apellido', data.adminApellido);
-                    params.append('admin_email', data.adminEmail);
-                    params.append('admin_password', data.adminPassword);
+                    const payload = {
+                        nombre: data.nombre,
+                        admin_nombre: data.adminNombre,
+                        admin_apellido: data.adminApellido,
+                        admin_email: data.adminEmail,
+                        admin_password: data.adminPassword
+                    };
+                    if (data.cuit) payload.cuit = data.cuit;
+                    if (data.email) payload.email = data.email;
+                    if (data.telefono) payload.telefono = data.telefono;
+                    if (data.direccion) payload.direccion = data.direccion;
 
                     const res = await fetch(`${apiBase}/superadmin/organizaciones`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify(payload)
                     });
 
                     const json = await res.json();
@@ -661,16 +655,13 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const tempPassword = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('password', tempPassword);
-
                     const res = await fetch(`${apiBase}/superadmin/usuarios/${adminId}/reset-password`, {
                         method: 'PUT',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ password: tempPassword })
                     });
 
                     const json = await res.json();

@@ -151,6 +151,14 @@ class RolesRepository extends BaseRepository {
                 }
             }
 
+            // Revoke active sessions of users holding this custom role so updated permissions apply immediately
+            $stmtRevoke = $this->db->prepare("
+                UPDATE usuarios
+                SET session_version = session_version + 1
+                WHERE rol_id = ? AND organizacion_id = ?
+            ");
+            $stmtRevoke->execute([$id, $tenantId]);
+
             $this->db->commit();
             return true;
         } catch (\Throwable $e) {

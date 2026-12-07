@@ -193,16 +193,13 @@ async function handleDemotePuntero(id) {
     }).then(async (result) => {
         if (result.isConfirmed) {
             try {
-                const params = new URLSearchParams();
-                params.append('es_puntero', 0);
-
                 const res = await fetch(`${apiBase}/social/personas/${id}/rol-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ es_puntero: 0 })
                 });
 
                 const json = await res.json();
@@ -342,16 +339,13 @@ async function handlePromotePunteroModal() {
         if (result.isConfirmed) {
             const { id } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('es_puntero', 1);
-
                 const resPromote = await fetch(`${apiBase}/social/personas/${id}/rol-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ es_puntero: 1 })
                 });
 
                 const jsonPromote = await resPromote.json();

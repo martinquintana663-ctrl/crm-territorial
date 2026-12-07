@@ -10,8 +10,74 @@ class DomicilioRepository extends BaseRepository {
     protected string $table = 'domicilios';
     
     // We set this to false because the 'domicilios' table does not have an 'organizacion_id' column directly.
-    // Instead, tenant validation is enforced via the associated 'persona_id' and its organization.
+    // Instead, tenant validation is enforced via the associated 'persona_id' and its organization
+    // in all overridden BaseRepository methods (findById, all, deleteById) as well as create/listAllWithBarrio.
     protected bool $isTenantTable = false;
+
+    /**
+     * Find a domicilio by ID, enforcing tenant isolation via personas.organizacion_id.
+     */
+    public function findById(int $id): ?array {
+        if (!TenantContext::isSuperAdmin()) {
+            $tenantId = $this->enforceTenantContext();
+            $stmt = $this->db->prepare("
+                SELECT d.*
+                FROM domicilios d
+                INNER JOIN personas p ON d.persona_id = p.id
+                WHERE d.id = ? AND p.organizacion_id = ?
+                LIMIT 1
+            ");
+            $stmt->execute([$id, $tenantId]);
+        } else {
+            $stmt = $this->db->prepare("SELECT * FROM domicilios WHERE id = ? LIMIT 1");
+            $stmt->execute([$id]);
+        }
+        return $stmt->fetch() ?: null;
+    }
+
+    /**
+     * Get all domicilios for the current tenant via personas.organizacion_id.
+     */
+    public function all(): array {
+        if (!TenantContext::isSuperAdmin()) {
+            $tenantId = $this->enforceTenantContext();
+            $stmt = $this->db->prepare("
+                SELECT d.*
+                FROM domicilios d
+                INNER JOIN personas p ON d.persona_id = p.id
+                WHERE p.organizacion_id = ?
+            ");
+            $stmt->execute([$tenantId]);
+        } else {
+            $stmt = $this->db->prepare("SELECT * FROM domicilios");
+            $stmt->execute();
+        }
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Delete a domicilio by ID, enforcing tenant isolation via personas.organizacion_id.
+     */
+    public function deleteById(int $id): bool {
+        if (!TenantContext::isSuperAdmin()) {
+            $tenantId = $this->enforceTenantContext();
+            $stmt = $this->db->prepare("
+                DELETE FROM domicilios
+                WHERE id = ?
+                  AND EXISTS (
+                      SELECT 1 FROM personas p
+                      WHERE p.id = domicilios.persona_id
+                        AND p.organizacion_id = ?
+                  )
+            ");
+            $stmt->execute([$id, $tenantId]);
+            return $stmt->rowCount() > 0;
+        }
+
+        $stmt = $this->db->prepare("DELETE FROM domicilios WHERE id = ?");
+        $stmt->execute([$id]);
+        return $stmt->rowCount() > 0;
+    }
 
     /**
      * Create a new Domicilio associated with a Persona.

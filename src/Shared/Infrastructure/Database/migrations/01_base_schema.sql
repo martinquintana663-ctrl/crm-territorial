@@ -35,11 +35,14 @@ CREATE TABLE IF NOT EXISTS `organizaciones` (
 -- Table: barrios
 CREATE TABLE IF NOT EXISTS `barrios` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
+  `organizacion_id` int(11) DEFAULT NULL,
   `nombre` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `localidad` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `fk_barrios_organizacion` (`organizacion_id`),
+  CONSTRAINT `fk_barrios_organizacion` FOREIGN KEY (`organizacion_id`) REFERENCES `organizaciones` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table: estados_gestion
@@ -115,6 +118,7 @@ CREATE TABLE IF NOT EXISTS `usuarios` (
   `password_hash` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `debe_cambiar_password` tinyint(1) DEFAULT 1,
   `estado` enum('activo','inactivo') COLLATE utf8mb4_unicode_ci DEFAULT 'activo',
+  `session_version` int(10) unsigned NOT NULL DEFAULT 1,
   `ultimo_acceso` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),

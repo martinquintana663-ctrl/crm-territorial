@@ -35,6 +35,7 @@ class AuthPasswordPolicyTest extends TestCase
                 password_hash TEXT NOT NULL,
                 debe_cambiar_password INTEGER DEFAULT 0,
                 estado TEXT DEFAULT 'activo',
+                session_version INTEGER DEFAULT 1,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
         ");
@@ -78,24 +79,26 @@ class AuthPasswordPolicyTest extends TestCase
 
     public function test_cambiar_propia_password_updates_active_user_and_clears_flag(): void
     {
-        $updated = $this->repo->cambiarPropiaPassword(2, 'NewStrongPassword2026!');
+        $newSessionVersion = $this->repo->cambiarPropiaPassword(2, 'NewStrongPassword2026!');
 
-        $this->assertTrue($updated);
+        $this->assertSame(2, $newSessionVersion);
 
-        $row = $this->pdo->query("SELECT password_hash, debe_cambiar_password FROM usuarios WHERE id = 2")->fetch(PDO::FETCH_ASSOC);
+        $row = $this->pdo->query("SELECT password_hash, debe_cambiar_password, session_version FROM usuarios WHERE id = 2")->fetch(PDO::FETCH_ASSOC);
         $this->assertSame(0, (int)$row['debe_cambiar_password']);
+        $this->assertSame(2, (int)$row['session_version']);
         $this->assertTrue(password_verify('NewStrongPassword2026!', $row['password_hash']));
         $this->assertFalse(password_verify('ActivePass123!', $row['password_hash']));
     }
 
     public function test_cambiar_propia_password_rejects_inactive_user_without_modifying_row(): void
     {
-        $updated = $this->repo->cambiarPropiaPassword(3, 'NewStrongPassword2026!');
+        $newSessionVersion = $this->repo->cambiarPropiaPassword(3, 'NewStrongPassword2026!');
 
-        $this->assertFalse($updated);
+        $this->assertNull($newSessionVersion);
 
-        $row = $this->pdo->query("SELECT password_hash, debe_cambiar_password FROM usuarios WHERE id = 3")->fetch(PDO::FETCH_ASSOC);
+        $row = $this->pdo->query("SELECT password_hash, debe_cambiar_password, session_version FROM usuarios WHERE id = 3")->fetch(PDO::FETCH_ASSOC);
         $this->assertSame(1, (int)$row['debe_cambiar_password']);
+        $this->assertSame(1, (int)$row['session_version']);
         $this->assertSame($this->inactiveUserHash, $row['password_hash']);
     }
 }

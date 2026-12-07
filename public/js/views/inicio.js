@@ -244,16 +244,13 @@ function setupChatListeners() {
         const loadingId = appendLoadingIndicator();
 
         try {
-            const params = new URLSearchParams();
-            params.append('message', message);
-
             const response = await fetch(`${apiBase}/social/chat-ia`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: params
+                body: JSON.stringify({ message })
             });
 
             const res = await response.json();

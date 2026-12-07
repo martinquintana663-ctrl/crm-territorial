@@ -32,7 +32,15 @@ INSERT INTO permisos (id, nombre, descripcion, categoria) VALUES
 (7, 'usuarios.ver', 'Ver listado de usuarios de la organización', 'Usuarios'),
 (8, 'usuarios.crear', 'Crear y administrar usuarios de la organización', 'Usuarios'),
 (9, 'roles.gestionar', 'Crear, editar y eliminar roles y permisos', 'Roles'),
-(10, 'auditoria.ver', 'Ver logs de auditoría de la organización', 'Auditoría')
+(10, 'auditoria.ver', 'Ver logs de auditoría de la organización', 'Auditoría'),
+(11, 'configuracion.gestionar', 'Administrar tipos de asistencia y parámetros de la organización', 'Configuración'),
+(12, 'encuestas.ver', 'Ver encuestas, resultados e importaciones', 'Encuestas'),
+(13, 'encuestas.gestionar', 'Crear, editar, eliminar e importar encuestas', 'Encuestas'),
+(14, 'campanas.ver', 'Ver campañas, dashboards y comparativas', 'Campañas'),
+(15, 'campanas.gestionar', 'Crear, editar, eliminar campañas, objetivos, actividades y contactos', 'Campañas'),
+(16, 'agenda.ver', 'Ver eventos de agenda', 'Agenda'),
+(17, 'agenda.gestionar', 'Crear, editar y eliminar eventos de agenda', 'Agenda'),
+(18, 'ia.usar', 'Usar el chat y los análisis asistidos por IA', 'Inteligencia Artificial')
 ON DUPLICATE KEY UPDATE
     descripcion = VALUES(descripcion),
     categoria = VALUES(categoria);
@@ -43,11 +51,17 @@ SELECT 2, id FROM permisos;
 
 INSERT IGNORE INTO rol_permiso (rol_id, permiso_id)
 SELECT 3, id FROM permisos
-WHERE nombre IN ('personas.ver', 'personas.crear', 'gestiones.ver', 'gestiones.crear', 'gestiones.estado', 'usuarios.ver');
+WHERE nombre IN (
+    'personas.ver', 'personas.crear', 'gestiones.ver', 'gestiones.crear', 'gestiones.estado', 'usuarios.ver',
+    'encuestas.ver', 'encuestas.gestionar', 'campanas.ver', 'campanas.gestionar', 'agenda.ver', 'agenda.gestionar', 'ia.usar'
+);
 
 INSERT IGNORE INTO rol_permiso (rol_id, permiso_id)
 SELECT 4, id FROM permisos
-WHERE nombre IN ('personas.ver', 'personas.crear', 'gestiones.ver', 'gestiones.crear', 'gestiones.estado');
+WHERE nombre IN (
+    'personas.ver', 'personas.crear', 'gestiones.ver', 'gestiones.crear', 'gestiones.estado',
+    'encuestas.ver', 'campanas.ver', 'agenda.ver', 'agenda.gestionar', 'ia.usar'
+);
 
 -- 4. Visit types
 INSERT INTO tipos_visita (id, nombre) VALUES

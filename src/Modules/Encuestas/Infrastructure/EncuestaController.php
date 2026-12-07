@@ -47,12 +47,6 @@ class EncuestaController {
         $user = $this->enforceAuth();
         $data = $_POST;
 
-        // Auto-decode JSON payload if post is empty
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
-
         if (empty($data['titulo'])) {
             $this->sendJson(['success' => false, 'error' => 'El título es obligatorio.'], 400);
             return;
@@ -90,11 +84,6 @@ class EncuestaController {
     public function actualizar(int $id): void {
         $this->enforceAuth();
         $data = $_POST;
-
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['titulo'])) {
             $this->sendJson(['success' => false, 'error' => 'El título es obligatorio.'], 400);
@@ -169,10 +158,6 @@ class EncuestaController {
         }
 
         $data = $_POST;
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         $pData = $data['participante'] ?? [];
         $respuestas = $data['respuestas'] ?? [];

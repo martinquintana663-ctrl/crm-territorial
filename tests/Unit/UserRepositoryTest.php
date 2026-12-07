@@ -51,6 +51,7 @@ class UserRepositoryTest extends TestCase
                 password_hash TEXT NOT NULL,
                 debe_cambiar_password INTEGER DEFAULT 0,
                 estado TEXT DEFAULT 'activo',
+                session_version INTEGER DEFAULT 1,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
         ");

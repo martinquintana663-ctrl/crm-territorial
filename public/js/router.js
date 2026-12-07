@@ -16,9 +16,9 @@ const routes = {
     '/usuarios': { view: 'configuracion', title: 'Administración de Usuarios - CRM Territorial', requiresAuth: true, permission: 'usuarios.ver', shell: 'tenant' },
     '/habitantes': { view: 'habitantes', title: 'Importación de Padrón - CRM Territorial', requiresAuth: true, superadminOnly: true, shell: 'tenant' },
     '/configuracion': { view: 'configuracion', title: 'Configuración - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
-    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true, shell: 'tenant' },
-    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
-    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true, permission: 'agenda.ver', shell: 'tenant' },
+    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'encuestas.ver', shell: 'tenant' },
+    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'campanas.ver', shell: 'tenant' },
     '/punteros': { view: 'punteros', title: 'Punteros Políticos - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
     '/puntero-detalle': { view: 'puntero-detalle', title: 'Detalle de Puntero - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
     '/responder-encuesta': { view: 'responder-encuesta', title: 'Responder Encuesta - CRM Territorial', requiresAuth: false, shell: 'none' },
@@ -364,7 +364,10 @@ class Router {
             try {
                 const response = await fetch(`${apiBase}/auth/logout`, {
                     method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
                 });
                 const data = await response.json();
                 if (data.success) {
@@ -401,22 +404,22 @@ class Router {
             submitBtn.innerHTML = `<div class="btn-spinner"></div> Actualizando...`;
 
             try {
-                const params = new URLSearchParams();
-                params.append('current_password', currentPassword);
-                params.append('password', password);
-
                 const response = await fetch(`${apiBase}/auth/change-password`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({
+                        current_password: currentPassword,
+                        password
+                    })
                 });
 
                 const data = await response.json();
 
                 if (data.success) {
+                    if (data.csrf_token) store.setCsrfToken(data.csrf_token);
                     toast.success('¡�?xito!', 'Tu contraseña ha sido actualizada.');
                     
                     // Update user state in store: set debe_cambiar_password = 0
