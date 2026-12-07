@@ -10,7 +10,7 @@
 
 > **Diagnóstico rápido**: La app **NO** requiere build de frontend (es PHP >= 8.2 + ES Modules estáticos), pero **hoy NO funcionaría de forma segura ni completa** subiéndola tal cual a `public_html` por 4 bloqueos concretos: (1) falta el esquema SQL base (`database_schemas.sql`), (2) `SocialController` guarda archivos 5 niveles arriba escapando de la raíz del proyecto, (3) `public/index.php` tiene rutas fijas `../` y `.htaccess` no bloquea `.env`/scripts de debug, y (4) `vendor/` no está versionado y necesita generarse sin dependencias `dev`.
 
-- [ ] **HOST-01: Exportar y versionar el esquema SQL base (`01_base_schema.sql`)**
+- [x] **HOST-01: Exportar y versionar el esquema SQL base (`01_base_schema.sql`)**
   - **Problema**: [database_seed.sql](file:///c:/xampp/htdocs/crm_territorial/database_seed.sql#L1) referencia `database_schemas.sql`, pero ese archivo no existe en el repo (las migraciones en `src/Shared/Infrastructure/Database/migrations/` arrancan en `02_rbac_schema.sql`). Sin el esquema base no se puede inicializar una base MySQL nueva en Hostinger.
   - **Fix**: Exportar la estructura `CREATE TABLE` base (sin datos reales) como `src/Shared/Infrastructure/Database/migrations/01_base_schema.sql` y documentar el orden de importación en phpMyAdmin / MySQL de Hostinger.
 
