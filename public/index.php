@@ -1,12 +1,48 @@
 <?php
 
-require_once __DIR__ . '/../vendor/autoload.php';
+// Resolve configurable application base path (supports Hostinger split layout:
+// public/* inside public_html/ and src/, vendor/, storage/, .env one level above).
+$rawBasePath = '';
+foreach ([
+    $_SERVER['APP_BASE_PATH'] ?? null,
+    $_SERVER['REDIRECT_APP_BASE_PATH'] ?? null,
+    getenv('APP_BASE_PATH'),
+] as $candidate) {
+    if (is_string($candidate) && trim($candidate) !== '') {
+        $rawBasePath = trim($candidate);
+        break;
+    }
+}
+
+if ($rawBasePath === '') {
+    $appBasePath = dirname(__DIR__);
+} elseif (preg_match('#^([A-Za-z]:[\\\\/]|/|\\\\\\\\)#', $rawBasePath)) {
+    $trimmedBase = rtrim($rawBasePath, "/\\");
+    $appBasePath = $trimmedBase !== '' ? $trimmedBase : $rawBasePath;
+} else {
+    $appBasePath = __DIR__ . DIRECTORY_SEPARATOR . ltrim(rtrim($rawBasePath, "/\\"), "/\\");
+}
+
+if (!defined('APP_BASE_PATH')) {
+    define('APP_BASE_PATH', $appBasePath);
+}
+
+$autoloadPath = APP_BASE_PATH . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
+if (!is_file($autoloadPath)) {
+    error_log('[Bootstrap] Autoload file not found at resolved APP_BASE_PATH: ' . $autoloadPath);
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'Application configuration error.']);
+    exit;
+}
+
+require_once $autoloadPath;
 
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\Security\TenantContext;
 
 // Load configuration
-Config::load(__DIR__ . '/../.env');
+Config::load(APP_BASE_PATH . DIRECTORY_SEPARATOR . '.env');
 
 // CORS Headers for decoupled/SPA frontend
 header("Access-Control-Allow-Origin: *");
