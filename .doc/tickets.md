@@ -52,12 +52,12 @@
   - **Problema**: `actualizar()` borra y reemplaza objetivos/segmentos/equipos de campañas ajenas sin chequear `rowCount()`; `obtenerMétricasDashboard()`, `obtenerComparativa()`, `registrarActividad()`, `registrarContacto()` y el CRUD de objetivos omiten verificar `organizacion_id`, exponiendo DNI/teléfonos/domicilios de otros tenants y permitiendo modificar campañas ajenas.
   - **Fix**: Agregar verificación obligatoria `SELECT id FROM campanas WHERE id = ? AND organizacion_id = ?` al inicio de cada método, validar pertenencia de `persona_id` y `usuario_id`, y agregar `organizacion_id` en todos los `JOIN`.
 
-- [ ] **SEC-HIGH-04: Corregir sobrescritura cross-tenant de preguntas en `EncuestaRepository::actualizar()`**
+- [x] **SEC-HIGH-04: Corregir sobrescritura cross-tenant de preguntas en `EncuestaRepository::actualizar()`**
   - **Archivo**: [EncuestaRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L165-L225).
   - **Problema**: Ejecuta `DELETE FROM preguntas_encuesta WHERE encuesta_id = ?` sin verificar que el `UPDATE encuestas` haya encontrado la encuesta en la organización del usuario.
   - **Fix**: Ejecutar `SELECT id FROM encuestas WHERE id = ? AND organizacion_id = ? FOR UPDATE` al inicio de la transacción y abortar si no existe.
 
-- [ ] **SEC-HIGH-05: Corregir propiedad por usuario y fuga cross-tenant de PII en `Agenda`**
+- [x] **SEC-HIGH-05: Corregir propiedad por usuario y fuga cross-tenant de PII en `Agenda`**
   - **Archivos**: [AgendaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Agenda/Infrastructure/AgendaController.php#L72-L123), [EventRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Agenda/Infrastructure/EventRepository.php#L24-L87).
   - **Problema**: Usuarios no-admin pueden editar/borrar eventos de otros usuarios del mismo tenant; además `create()`/`update()` aceptan `persona_id`, `gestion_id` y `usuario_id` de otros tenants que luego se exponen en `listByTenant()`.
   - **Fix**: Validar `usuario_id === currentUser.id` para no-admins en crear/editar/borrar, validar que todas las FKs pertenezcan a `$tenantId`, y filtrar todos los `LEFT JOIN` por `organizacion_id`.

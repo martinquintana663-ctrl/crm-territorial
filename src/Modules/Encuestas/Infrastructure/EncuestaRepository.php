@@ -27,11 +27,42 @@ class EncuestaRepository extends BaseRepository {
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    private function requirePositiveTenantId(): int {
+        $tenantId = $this->enforceTenantContext();
+        if ($tenantId <= 0) {
+            throw new \DomainException('Encuesta no encontrada.');
+        }
+        return $tenantId;
+    }
+
+    private function resolveOptionalCampanaId(array $data, int $tenantId): ?int {
+        if (!array_key_exists('campana_id', $data) || $data['campana_id'] === null || $data['campana_id'] === '') {
+            return null;
+        }
+        $raw = $data['campana_id'];
+        if (is_bool($raw) || is_array($raw) || is_object($raw)) {
+            throw new \InvalidArgumentException('Campaña inválida.');
+        }
+        $campanaId = filter_var($raw, FILTER_VALIDATE_INT);
+        if ($campanaId === false || $campanaId <= 0) {
+            throw new \InvalidArgumentException('Campaña inválida.');
+        }
+
+        $stmt = $this->db->prepare("SELECT id FROM campanas WHERE id = ? AND organizacion_id = ?");
+        $stmt->execute([$campanaId, $tenantId]);
+        if (!$stmt->fetchColumn()) {
+            throw new \DomainException('La campaña especificada no existe o no pertenece a la organización.');
+        }
+
+        return $campanaId;
+    }
+
     /**
      * Create a new survey with questions and options in a transaction.
      */
     public function crear(array $data): int {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requirePositiveTenantId();
+        $campanaId = $this->resolveOptionalCampanaId($data, $tenantId);
         $this->db->beginTransaction();
 
         try {
@@ -47,7 +78,7 @@ class EncuestaRepository extends BaseRepository {
                 !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
                 !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
                 $data['usuario_id'],
-                !empty($data['campana_id']) ? (int)$data['campana_id'] : null,
+                $campanaId,
                 isset($data['anonima']) ? (int)$data['anonima'] : 1,
                 isset($data['limitar_respuestas']) ? (int)$data['limitar_respuestas'] : 1,
                 $data['observaciones'] ?? null
@@ -90,8 +121,10 @@ class EncuestaRepository extends BaseRepository {
 
             $this->db->commit();
             return $encuestaId;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
@@ -155,22 +188,33 @@ class EncuestaRepository extends BaseRepository {
      * Delete a survey.
      */
     public function eliminar(int $id): bool {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requirePositiveTenantId();
         $stmt = $this->db->prepare("DELETE FROM encuestas WHERE id = ? AND organizacion_id = ?");
-        return $stmt->execute([$id, $tenantId]);
+        $stmt->execute([$id, $tenantId]);
+        return $stmt->rowCount() > 0;
     }
 
     /**
      * Update an existing survey.
      */
     public function actualizar(int $id, array $data): bool {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requirePositiveTenantId();
         $this->db->beginTransaction();
 
         try {
+            // Lock and verify survey ownership before mutating questions/options
+            $lockClause = $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'sqlite' ? ' FOR UPDATE' : '';
+            $stmtOwn = $this->db->prepare("SELECT id FROM encuestas WHERE id = ? AND organizacion_id = ?{$lockClause}");
+            $stmtOwn->execute([$id, $tenantId]);
+            if (!$stmtOwn->fetchColumn()) {
+                throw new \DomainException('Encuesta no encontrada.');
+            }
+
+            $campanaId = $this->resolveOptionalCampanaId($data, $tenantId);
+
             $stmt = $this->db->prepare("
                 UPDATE encuestas 
-                SET titulo = ?, descripcion = ?, estado = ?, fecha_inicio = ?, fecha_fin = ?, campana_id = ?, anonima = ?, limitar_respuestas = ?, observaciones = ?, updated_at = NOW()
+                SET titulo = ?, descripcion = ?, estado = ?, fecha_inicio = ?, fecha_fin = ?, campana_id = ?, anonima = ?, limitar_respuestas = ?, observaciones = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND organizacion_id = ?
             ");
             $stmt->execute([
@@ -179,7 +223,7 @@ class EncuestaRepository extends BaseRepository {
                 $data['estado'] ?? 'borrador',
                 !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
                 !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
-                !empty($data['campana_id']) ? (int)$data['campana_id'] : null,
+                $campanaId,
                 isset($data['anonima']) ? (int)$data['anonima'] : 1,
                 isset($data['limitar_respuestas']) ? (int)$data['limitar_respuestas'] : 1,
                 $data['observaciones'] ?? null,
@@ -227,8 +271,10 @@ class EncuestaRepository extends BaseRepository {
 
             $this->db->commit();
             return true;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
