@@ -752,17 +752,13 @@ async function handleCrearBarrioModal() {
             if (result.isConfirmed) {
                 const { nombre, localidad } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('nombre', nombre);
-                    params.append('localidad', localidad);
-
                     const res = await fetch(`${apiBase}/territory/barrios`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({ nombre, localidad })
                     });
 
                     const json = await res.json();
@@ -818,27 +814,28 @@ async function handleFormCreateSubmit(e) {
     saveBtn.innerHTML = `<div class="btn-spinner"></div><span>Guardando...</span>`;
 
     try {
-        const params = new URLSearchParams();
-        params.append('dni', dni);
-        params.append('nombre', nombre);
-        params.append('apellido', apellido);
-        params.append('sexo', sexo);
-        if (telefono) params.append('telefono', telefono);
-        if (fechaNacimiento) params.append('fecha_nacimiento', fechaNacimiento);
-        if (observaciones) params.append('observaciones', observaciones);
-        if (escuelaVotacion) params.append('escuela_votacion', escuelaVotacion);
-        if (mesaVotacion) params.append('mesa_votacion', mesaVotacion);
-        if (circuitoVotacion) params.append('circuito_votacion', circuitoVotacion);
-        params.append('es_puntero', esPuntero);
-        if (punteroId) params.append('puntero_id', punteroId);
+        const payload = {
+            dni,
+            nombre,
+            apellido,
+            sexo,
+            es_puntero: esPuntero
+        };
+        if (telefono) payload.telefono = telefono;
+        if (fechaNacimiento) payload.fecha_nacimiento = fechaNacimiento;
+        if (observaciones) payload.observaciones = observaciones;
+        if (escuelaVotacion) payload.escuela_votacion = escuelaVotacion;
+        if (mesaVotacion) payload.mesa_votacion = mesaVotacion;
+        if (circuitoVotacion) payload.circuito_votacion = circuitoVotacion;
+        if (punteroId) payload.puntero_id = punteroId;
 
         if (calle) {
-            params.append('calle', calle);
-            if (numero) params.append('numero', numero);
-            params.append('barrio_id', activeBarrioId);
-            params.append('localidad', localidad);
-            if (latitud) params.append('latitud', latitud);
-            if (longitud) params.append('longitud', longitud);
+            payload.calle = calle;
+            if (numero) payload.numero = numero;
+            payload.barrio_id = activeBarrioId;
+            payload.localidad = localidad;
+            if (latitud) payload.latitud = latitud;
+            if (longitud) payload.longitud = longitud;
         }
 
         const url = selectedPersonaId 
@@ -848,10 +845,10 @@ async function handleFormCreateSubmit(e) {
         const res = await fetch(url, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: params
+            body: JSON.stringify(payload)
         });
 
         const json = await res.json();
@@ -1177,17 +1174,14 @@ async function handleCreateFamilyAndLink(personaId) {
     }
 
     try {
-        const params = new URLSearchParams();
-        params.append('nombre_familia', name);
-
         // 1. Create family
         const resFam = await fetch(`${apiBase}/social/familias`, {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
+                'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: params
+            body: JSON.stringify({ nombre_familia: name })
         });
 
         const jsonFam = await resFam.json();
@@ -1196,17 +1190,16 @@ async function handleCreateFamilyAndLink(personaId) {
             const familiaId = jsonFam.data.id;
             
             // 2. Link persona as 'Jefe de hogar'
-            const paramsLink = new URLSearchParams();
-            paramsLink.append('persona_id', personaId);
-            paramsLink.append('parentesco', 'Jefe de hogar');
-
             const resLink = await fetch(`${apiBase}/social/familias/${familiaId}/miembros`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                body: paramsLink
+                body: JSON.stringify({
+                    persona_id: personaId,
+                    parentesco: 'Jefe de hogar'
+                })
             });
 
             const jsonLink = await resLink.json();
@@ -1290,17 +1283,16 @@ async function handleAddMemberModal(familiaId) {
             if (result.isConfirmed) {
                 const { personaId, parentesco } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('persona_id', personaId);
-                    params.append('parentesco', parentesco);
-
                     const resLink = await fetch(`${apiBase}/social/familias/${familiaId}/miembros`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({
+                            persona_id: personaId,
+                            parentesco
+                        })
                     });
 
                     const jsonLink = await resLink.json();
@@ -1646,17 +1638,16 @@ async function handleAddGestionModal(personaId) {
             if (result.isConfirmed) {
                 const { tipoId, descripcion } = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('tipo_gestion_id', tipoId);
-                    params.append('descripcion', descripcion);
-
                     const res = await fetch(`${apiBase}/social/personas/${personaId}/gestiones`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify({
+                            tipo_gestion_id: tipoId,
+                            descripcion
+                        })
                     });
 
                     const json = await res.json();
@@ -1933,16 +1924,13 @@ async function handleAddVotanteModal(punteroId) {
         if (result.isConfirmed) {
             const { id } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('puntero_id', punteroId);
-
                 const resLink = await fetch(`${apiBase}/social/personas/${id}/asignar-puntero`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ puntero_id: punteroId })
                 });
 
                 const jsonLink = await resLink.json();
@@ -2193,16 +2181,13 @@ async function handleAddNotaModal(personaId) {
         if (result.isConfirmed) {
             const { nota } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('nota', nota);
-
                 const res = await fetch(`${apiBase}/social/personas/${personaId}/notas`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify({ nota })
                 });
 
                 const json = await res.json();
@@ -2297,20 +2282,21 @@ async function handleAddVisitaModal(personaId) {
         if (result.isConfirmed) {
             const { observacion, resultado, tipoVisitaId, latitud, longitud } = result.value;
             try {
-                const params = new URLSearchParams();
-                params.append('observacion', observacion);
-                params.append('resultado', resultado);
-                if (tipoVisitaId) params.append('tipo_visita_id', tipoVisitaId);
-                if (latitud) params.append('latitud', latitud);
-                if (longitud) params.append('longitud', longitud);
+                const payload = {
+                    observacion,
+                    resultado
+                };
+                if (tipoVisitaId) payload.tipo_visita_id = tipoVisitaId;
+                if (latitud) payload.latitud = latitud;
+                if (longitud) payload.longitud = longitud;
 
                 const res = await fetch(`${apiBase}/social/personas/${personaId}/visitas`, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest'
                     },
-                    body: params
+                    body: JSON.stringify(payload)
                 });
 
                 const json = await res.json();

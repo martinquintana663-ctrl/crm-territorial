@@ -13,9 +13,9 @@ const TENANT_NAV_ITEMS = [
     { href: '/punteros', icon: 'shield', label: 'Punteros Políticos', permission: 'personas.ver' },
     { href: '/gestiones', icon: 'activity', label: 'Gestiones', permission: 'gestiones.ver' },
     { href: '/configuracion', icon: 'sliders', label: 'Configuración', permission: 'personas.ver' },
-    { href: '/agenda', icon: 'calendar', label: 'Agenda y Actividades' },
-    { href: '/encuestas', icon: 'bar-chart-3', label: 'Encuestas y Sondeos', permission: 'personas.ver' },
-    { href: '/campanas', icon: 'flag', label: 'Campañas Políticas', permission: 'personas.ver' }
+    { href: '/agenda', icon: 'calendar', label: 'Agenda y Actividades', permission: 'agenda.ver' },
+    { href: '/encuestas', icon: 'bar-chart-3', label: 'Encuestas y Sondeos', permission: 'encuestas.ver' },
+    { href: '/campanas', icon: 'flag', label: 'Campañas Políticas', permission: 'campanas.ver' }
 ];
 
 const SUPERADMIN_NAV_ITEMS = [
@@ -154,6 +154,7 @@ async function handleLogout(button) {
         const response = await fetch(`${apiBase}/auth/logout`, {
             method: 'POST',
             headers: {
+                'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             }
         });

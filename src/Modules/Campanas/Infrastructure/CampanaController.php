@@ -54,11 +54,6 @@ class CampanaController {
         $user = $this->enforceAuth();
         $data = $_POST;
 
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
-
         if (empty($data['nombre'])) {
             $this->sendJson(['success' => false, 'error' => 'El nombre es obligatorio.'], 400);
             return;
@@ -92,11 +87,6 @@ class CampanaController {
     public function actualizar(int $id): void {
         $user = $this->enforceAuth();
         $data = $_POST;
-
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['nombre'])) {
             $this->sendJson(['success' => false, 'error' => 'El nombre es obligatorio.'], 400);
@@ -139,11 +129,6 @@ class CampanaController {
         $user = $this->enforceAuth();
         $data = $_POST;
 
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
-
         if (empty($data['tipo']) || empty($data['fecha'])) {
             $this->sendJson(['success' => false, 'error' => 'Tipo y fecha de actividad son obligatorios.'], 400);
             return;
@@ -163,11 +148,6 @@ class CampanaController {
     public function registrarContacto(int $id): void {
         $user = $this->enforceAuth();
         $data = $_POST;
-
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['persona_id']) || empty($data['medio']) || empty($data['resultado'])) {
             $this->sendJson(['success' => false, 'error' => 'Persona, medio y resultado de contacto son obligatorios.'], 400);
@@ -189,11 +169,6 @@ class CampanaController {
         $user = $this->enforceAuth();
         $data = $_POST;
 
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
-
         if (empty($data['nombre']) || empty($data['tipo'])) {
             $this->sendJson(['success' => false, 'error' => 'Nombre y tipo de objetivo son obligatorios.'], 400);
             return;
@@ -211,11 +186,6 @@ class CampanaController {
     public function actualizarObjetivo(int $id, int $objId): void {
         $user = $this->enforceAuth();
         $data = $_POST;
-
-        if (empty($data)) {
-            $raw = file_get_contents('php://input');
-            $data = json_decode($raw, true) ?? [];
-        }
 
         if (empty($data['nombre']) || empty($data['tipo'])) {
             $this->sendJson(['success' => false, 'error' => 'Nombre y tipo de objetivo son obligatorios.'], 400);

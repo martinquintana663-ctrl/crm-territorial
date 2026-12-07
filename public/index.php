@@ -39,53 +39,60 @@ if (!is_file($autoloadPath)) {
 require_once $autoloadPath;
 
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\Database\PDOConnection;
+use App\Shared\Infrastructure\Security\CorsPolicy;
+use App\Shared\Infrastructure\Security\CsrfGuard;
 use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Security\ProxyTrust;
+use App\Shared\Infrastructure\Security\RouteAuthorizationGuard;
+use App\Shared\Infrastructure\Security\SessionGuard;
 use App\Shared\Infrastructure\Security\TenantContext;
 
 // Load configuration
 Config::load(APP_BASE_PATH . DIRECTORY_SEPARATOR . '.env');
 
-// CORS Headers for decoupled/SPA frontend
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+// Resolve Proxy Trust & HTTPS status before CORS / Session cookies
+$trustedProxies = ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''));
+$isHttps = ProxyTrust::isHttps($_SERVER, $trustedProxies);
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+// Strict CORS Policy (SEC-MED-04: no wildcard "*", exact origin matching only)
+$allowedOrigins = CorsPolicy::parseAllowedOrigins((string) Config::get('CORS_ALLOWED_ORIGINS', ''));
+$serverOrigin = CorsPolicy::resolveServerOrigin($_SERVER, $isHttps);
+$requestOrigin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+$originAllowed = false;
+
+if ($requestOrigin !== '') {
+    header('Vary: Origin');
+    if (CorsPolicy::isOriginAllowed($requestOrigin, $allowedOrigins, $serverOrigin)) {
+        header('Access-Control-Allow-Origin: ' . $requestOrigin);
+        header('Access-Control-Allow-Credentials: true');
+        header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token');
+        $originAllowed = true;
+    }
+}
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+    if ($requestOrigin !== '' && !$originAllowed) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Origen no permitido.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($originAllowed) {
+        header('Access-Control-Max-Age: 600');
+    }
+    http_response_code(204);
     exit;
 }
 
 // Session Security Configuration
-$trustedProxies = ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''));
-$isHttps = ProxyTrust::isHttps($_SERVER, $trustedProxies);
-
 ini_set('session.cookie_httponly', 1);
 ini_set('session.use_only_cookies', 1);
 ini_set('session.cookie_samesite', 'Lax');
 ini_set('session.cookie_secure', $isHttps ? 1 : 0);
 
 session_start();
-
-// Automatically decode JSON or URL-encoded POST/PUT/DELETE/PATCH payloads
-$contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-$requestMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-
-if (str_contains($contentType, 'application/json')) {
-    $raw = file_get_contents('php://input');
-    $_POST = json_decode($raw, true) ?? [];
-} elseif (in_array($requestMethod, ['PUT', 'DELETE', 'PATCH'])) {
-    $raw = file_get_contents('php://input');
-    if (!empty($raw)) {
-        parse_str($raw, $parsedParams);
-        $_POST = array_merge($_POST, $parsedParams);
-    }
-}
-
-// Initialize Request-Scoped Tenant Context if user is logged in
-if (isset($_SESSION['user'])) {
-    TenantContext::setCurrentUser($_SESSION['user']);
-}
 
 // Set up Router
 $dispatcher = FastRoute\simpleDispatcher(function(FastRoute\RouteCollector $r) {
@@ -266,96 +273,157 @@ switch ($routeInfo[0]) {
         
         $controllerName = $handler[0];
         $actionName = $handler[1];
+        $actionKey = "$controllerName::$actionName";
 
-        // Security Guard: Force Password Change
+        // 1. Live Session Validation & Revocation Guard (SEC-MED-02)
+        if (isset($_SESSION['user']) && is_array($_SESSION['user'])) {
+            try {
+                $validation = SessionGuard::validateLiveSession(PDOConnection::getConnection(), $_SESSION['user']);
+            } catch (\Throwable $e) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(500);
+                echo json_encode(ErrorResponder::serverErrorPayload($e, 'SessionGuard'), JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            if ($validation['valid']) {
+                TenantContext::setCurrentUser($_SESSION['user']);
+            } else {
+                SessionGuard::destroySession();
+                if (!SessionGuard::isSilentCleanupAction($actionKey)) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    http_response_code(401);
+                    echo json_encode([
+                        'success' => false,
+                        'session_revoked' => true,
+                        'error' => 'Tu sesión ha expirado o fue revocada. Iniciá sesión nuevamente.'
+                    ], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+            }
+        }
+
+        // 2. CSRF, Origin/Referer & Strict Content-Type Guard for mutating requests (SEC-MED-04)
+        $isMutatingMethod = in_array($httpMethod, ['POST', 'PUT', 'DELETE', 'PATCH'], true);
+        if ($isMutatingMethod) {
+            if (!CsrfGuard::validateOriginOrReferer($_SERVER, $allowedOrigins, $serverOrigin)) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Origen de solicitud no permitido.'
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            $isCsrfExempt = ($actionKey === 'App\Modules\Auth\Infrastructure\AuthController::login')
+                || ($actionKey === 'App\Modules\Encuestas\Infrastructure\EncuestaController::responderPublico' && !isset($_SESSION['user']))
+                || ($actionKey === 'App\Modules\Auth\Infrastructure\AuthController::logout' && !isset($_SESSION['user']));
+
+            if (!$isCsrfExempt && !CsrfGuard::validateToken($_SESSION, $_SERVER)) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode([
+                    'success' => false,
+                    'error' => 'Token CSRF inválido o ausente.'
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+
+            $multipartActions = [
+                'App\Modules\Social\Infrastructure\SocialController::subirArchivoGestion',
+                'App\Modules\Social\Infrastructure\ImportarPadronController::importarCSV',
+            ];
+            $mediaType = strtolower(trim(explode(';', (string) ($_SERVER['CONTENT_TYPE'] ?? ''), 2)[0]));
+
+            if (in_array($actionKey, $multipartActions, true)) {
+                if ($mediaType !== 'multipart/form-data') {
+                    header('Content-Type: application/json; charset=utf-8');
+                    http_response_code(415);
+                    echo json_encode([
+                        'success' => false,
+                        'error' => 'Content-Type debe ser multipart/form-data.'
+                    ], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+            } else {
+                $rawBody = file_get_contents('php://input');
+                $rawBody = is_string($rawBody) ? $rawBody : '';
+
+                if ($httpMethod === 'DELETE' && $rawBody === '' && $mediaType === '') {
+                    $_POST = [];
+                } else {
+                    if ($mediaType !== 'application/json') {
+                        header('Content-Type: application/json; charset=utf-8');
+                        http_response_code(415);
+                        echo json_encode([
+                            'success' => false,
+                            'error' => 'Content-Type debe ser application/json.'
+                        ], JSON_UNESCAPED_UNICODE);
+                        exit;
+                    }
+
+                    if ($rawBody === '') {
+                        $_POST = [];
+                    } else {
+                        $decoded = json_decode($rawBody, true);
+                        if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
+                            header('Content-Type: application/json; charset=utf-8');
+                            http_response_code(400);
+                            echo json_encode([
+                                'success' => false,
+                                'error' => 'Cuerpo JSON inválido.'
+                            ], JSON_UNESCAPED_UNICODE);
+                            exit;
+                        }
+                        $_POST = $decoded;
+                    }
+                }
+            }
+        }
+
+        // 3. Security Guard: Force Password Change
         $currentUser = TenantContext::getCurrentUser();
-        $isChangePasswordRoute = ($controllerName === 'App\Modules\Auth\Infrastructure\AuthController' && in_array($actionName, ['changePassword', 'logout']));
-        $isPublicAuthRoute = ($controllerName === 'App\Modules\Auth\Infrastructure\AuthController' && in_array($actionName, ['login', 'me']));
-        
+        $isChangePasswordRoute = ($controllerName === 'App\Modules\Auth\Infrastructure\AuthController' && in_array($actionName, ['changePassword', 'logout'], true));
+        $isPublicAuthRoute = ($controllerName === 'App\Modules\Auth\Infrastructure\AuthController' && in_array($actionName, ['login', 'me'], true));
+
         if ($currentUser && (int)$currentUser['debe_cambiar_password'] === 1 && !$isChangePasswordRoute && !$isPublicAuthRoute) {
             header('Content-Type: application/json; charset=utf-8');
             http_response_code(403);
             echo json_encode([
-                'success' => false, 
-                'force_password_change' => true, 
+                'success' => false,
+                'force_password_change' => true,
                 'error' => 'Debés cambiar tu contraseña predeterminada antes de continuar.'
             ], JSON_UNESCAPED_UNICODE);
             exit;
         }
 
-        // RBAC Authorization Guard
-        $actionPermissions = [
-            // Citizens & Families (personas.ver, personas.crear, personas.eliminar)
-            'App\Modules\Social\Infrastructure\SocialController::listarPersonasSimple' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::listarPersonas' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::obtenerPersona' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::crearPersona' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::actualizarPersona' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::eliminarPersona' => 'personas.eliminar',
-            'App\Modules\Social\Infrastructure\SocialController::listarPunteros' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::listarVotantesPuntero' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::actualizarRolPuntero' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::actualizarPunteroAsignado' => 'personas.crear',
-            
-            'App\Modules\Social\Infrastructure\SocialController::crearFamilia' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::asociarMiembroFamilia' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::desasociarMiembroFamilia' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\ImportarPadronController::iniciarImportacion' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\ImportarPadronController::importarCSV' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\ImportarPadronController::finalizarImportacion' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\ImportarPadronController::listarHistorial' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::obtenerTimeline' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::crearNotaPersona' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::crearVisitaPersona' => 'personas.crear',
-            'App\Modules\Social\Infrastructure\SocialController::listarEtiquetas' => 'personas.ver',
-            'App\Modules\Territory\Infrastructure\TerritoryController::listarTiposVisita' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::listarCircuitos' => 'personas.ver',
-            'App\Modules\Territory\Infrastructure\TerritoryController::listarTodosBarrios' => 'personas.ver',
-
-            // Gestiones / Assistance (gestiones.ver, gestiones.crear, gestiones.estado)
-            'App\Modules\Social\Infrastructure\SocialController::listarGestionesPersona' => 'gestiones.ver',
-            'App\Modules\Social\Infrastructure\SocialController::listarTodasGestiones' => 'gestiones.ver',
-            'App\Modules\Social\Infrastructure\SocialController::obtenerGestionDetalle' => 'gestiones.ver',
-            'App\Modules\Social\Infrastructure\SocialController::crearNotaGestion' => 'gestiones.crear',
-            'App\Modules\Social\Infrastructure\SocialController::subirArchivoGestion' => 'gestiones.crear',
-            'App\Modules\Social\Infrastructure\SocialController::descargarArchivo' => 'gestiones.ver',
-            'App\Modules\Social\Infrastructure\SocialController::crearGestionPersona' => 'gestiones.crear',
-            'App\Modules\Social\Infrastructure\SocialController::actualizarEstadoGestion' => 'gestiones.estado',
-            
-            // Configuration / Types of Gestiones
-            'App\Modules\Social\Infrastructure\SocialController::crearTipoGestion' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::actualizarTipoGestion' => 'personas.ver',
-            'App\Modules\Social\Infrastructure\SocialController::eliminarTipoGestion' => 'personas.ver',
-
-            // User Management (usuarios.ver, usuarios.crear)
-            'App\Modules\Tenant\Infrastructure\TenantController::listarUsuarios' => 'usuarios.ver',
-            'App\Modules\Tenant\Infrastructure\TenantController::listarSedes' => 'usuarios.ver',
-            'App\Modules\Tenant\Infrastructure\TenantController::obtenerUsuario' => 'usuarios.ver',
-            'App\Modules\Tenant\Infrastructure\TenantController::crearUsuario' => 'usuarios.crear',
-            'App\Modules\Tenant\Infrastructure\TenantController::actualizarUsuario' => 'usuarios.crear',
-            'App\Modules\Tenant\Infrastructure\TenantController::toggleEstadoUsuario' => 'usuarios.crear',
-            'App\Modules\Tenant\Infrastructure\TenantController::resetPassword' => 'usuarios.crear',
-            
-            // Roles & Permissions (roles.gestionar)
-            'App\Modules\Tenant\Infrastructure\TenantController::listarRoles' => 'roles.gestionar',
-            'App\Modules\Tenant\Infrastructure\TenantController::obtenerRol' => 'roles.gestionar',
-            'App\Modules\Tenant\Infrastructure\TenantController::crearRol' => 'roles.gestionar',
-            'App\Modules\Tenant\Infrastructure\TenantController::actualizarRol' => 'roles.gestionar',
-            'App\Modules\Tenant\Infrastructure\TenantController::eliminarRol' => 'roles.gestionar',
-            'App\Modules\Tenant\Infrastructure\TenantController::listarPermisos' => 'roles.gestionar',
-        ];
-
-        $actionKey = "$controllerName::$actionName";
-        if (isset($actionPermissions[$actionKey])) {
-            $requiredPermission = $actionPermissions[$actionKey];
-            
-            // Allow SuperAdmin (rol_id = 1) to bypass permission checks
-            if (!$currentUser || ((int)$currentUser['rol_id'] !== 1 && !in_array($requiredPermission, $currentUser['permisos'] ?? []))) {
-                header('Content-Type: application/json; charset=utf-8');
-                http_response_code(403);
-                echo json_encode(['success' => false, 'error' => 'No tenés permisos suficientes para realizar esta acción.'], JSON_UNESCAPED_UNICODE);
-                exit;
+        // 4. Default-Deny RBAC, Plan & SuperAdmin Guard (SEC-MED-01)
+        $authDecision = RouteAuthorizationGuard::authorize(
+            $actionKey,
+            $currentUser,
+            static function (int $orgId): int {
+                return RouteAuthorizationGuard::fetchLivePlanId(PDOConnection::getConnection(), $orgId);
             }
+        );
+
+        if (isset($authDecision['live_plan_id']) && isset($_SESSION['user'])) {
+            $_SESSION['user']['plan_id'] = $authDecision['live_plan_id'];
+            TenantContext::setCurrentUser($_SESSION['user']);
+        }
+
+        if (!$authDecision['allowed']) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code($authDecision['status']);
+            $payload = [
+                'success' => false,
+                'error' => $authDecision['error'] ?? 'Acceso denegado.',
+            ];
+            if (isset($authDecision['required_plan'])) {
+                $payload['required_plan'] = $authDecision['required_plan'];
+            }
+            echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+            exit;
         }
         
         try {

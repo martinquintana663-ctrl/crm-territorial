@@ -769,14 +769,15 @@ export async function render(container) {
             if (result.isConfirmed) {
                 const formData = result.value;
                 try {
-                    const params = new URLSearchParams();
-                    params.append('titulo', formData.titulo);
-                    params.append('fecha_hora', formData.fecha_hora);
-                    params.append('tipo', formData.tipo);
-                    if (formData.gestion_id) params.append('gestion_id', formData.gestion_id);
-                    if (formData.persona_id) params.append('persona_id', formData.persona_id);
-                    if (formData.descripcion) params.append('descripcion', formData.descripcion);
-                    if (formData.usuario_id) params.append('usuario_id', formData.usuario_id);
+                    const payload = {
+                        titulo: formData.titulo,
+                        fecha_hora: formData.fecha_hora,
+                        tipo: formData.tipo
+                    };
+                    if (formData.gestion_id) payload.gestion_id = formData.gestion_id;
+                    if (formData.persona_id) payload.persona_id = formData.persona_id;
+                    if (formData.descripcion) payload.descripcion = formData.descripcion;
+                    if (formData.usuario_id) payload.usuario_id = formData.usuario_id;
 
                     const url = isEdit 
                         ? `${apiBase}/agenda/eventos/${eventObj.id}` 
@@ -785,10 +786,10 @@ export async function render(container) {
                     const res = await fetch(url, {
                         method: 'POST', // Use POST for inserts/updates
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'Content-Type': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
                         },
-                        body: params
+                        body: JSON.stringify(payload)
                     });
 
                     const json = await res.json();

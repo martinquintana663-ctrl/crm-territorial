@@ -144,6 +144,7 @@ export async function render(container) {
                 }
 
                 // Update Global State
+                store.setCsrfToken(data.csrf_token || null);
                 store.setUser(data.user);
             } else {
                 toast.error('Error de Acceso', data.error || 'Credenciales inválidas.');

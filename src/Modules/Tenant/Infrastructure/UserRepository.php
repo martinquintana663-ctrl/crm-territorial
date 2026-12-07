@@ -154,6 +154,7 @@ class UserRepository extends BaseRepository {
                 u.password_hash, 
                 u.debe_cambiar_password,
                 u.estado, 
+                u.session_version,
                 r.nombre AS rol_nombre, 
                 o.nombre AS organizacion_nombre, 
                 o.estado AS organizacion_estado,
@@ -161,7 +162,7 @@ class UserRepository extends BaseRepository {
                 s.nombre AS sede_nombre
             FROM usuarios u
             INNER JOIN roles r ON u.rol_id = r.id
-            INNER JOIN organizaciones o ON u.organizacion_id = o.id
+            LEFT JOIN organizaciones o ON u.organizacion_id = o.id
             LEFT JOIN sedes s ON u.sede_id = s.id AND s.organizacion_id = u.organizacion_id
             WHERE u.email = ?
         ");
@@ -267,7 +268,7 @@ class UserRepository extends BaseRepository {
             throw new \InvalidArgumentException("Estado de usuario inválido.");
         }
 
-        $stmt = $this->db->prepare("UPDATE usuarios SET estado = ? WHERE id = ? AND organizacion_id = ? AND rol_id = ? AND rol_id != 1");
+        $stmt = $this->db->prepare("UPDATE usuarios SET estado = ?, session_version = session_version + 1 WHERE id = ? AND organizacion_id = ? AND rol_id = ? AND rol_id != 1");
         $stmt->execute([$estado, $id, $tenantId, $target['rol_id']]);
         return $stmt->rowCount() > 0;
     }
@@ -367,10 +368,12 @@ class UserRepository extends BaseRepository {
             $sedeId
         ];
 
+        $shouldBumpSession = ($newRoleId !== $target['rol_id']) || !empty($data['password']);
         if (!empty($data['password'])) {
             $passwordSql = ", password_hash = ?, debe_cambiar_password = 1";
             $params[] = password_hash($data['password'], PASSWORD_BCRYPT);
         }
+        $sessionVersionSql = $shouldBumpSession ? ", session_version = session_version + 1" : "";
 
         $params[] = $id;
         $params[] = $tenantId;
@@ -378,7 +381,7 @@ class UserRepository extends BaseRepository {
 
         $stmt = $this->db->prepare("
             UPDATE usuarios 
-            SET nombre = ?, apellido = ?, usuario = ?, email = ?, rol_id = ?, sede_id = ? {$passwordSql}
+            SET nombre = ?, apellido = ?, usuario = ?, email = ?, rol_id = ?, sede_id = ? {$passwordSql} {$sessionVersionSql}
             WHERE id = ? AND organizacion_id = ? AND rol_id = ? AND rol_id != 1
         ");
         return $stmt->execute($params);
@@ -397,7 +400,7 @@ class UserRepository extends BaseRepository {
         $hash = password_hash($nuevaPassword, PASSWORD_BCRYPT);
         $stmt = $this->db->prepare("
             UPDATE usuarios 
-            SET password_hash = ?, debe_cambiar_password = 1 
+            SET password_hash = ?, debe_cambiar_password = 1, session_version = session_version + 1
             WHERE id = ? AND organizacion_id = ? AND rol_id = ? AND rol_id != 1
         ");
         $stmt->execute([$hash, $id, $tenantId, $target['rol_id']]);
@@ -415,16 +418,23 @@ class UserRepository extends BaseRepository {
     }
 
     /**
-     * Change user's own password during forced redirection. Sets debe_cambiar_password = 0.
+     * Change user's own password. Increments session_version to revoke all other sessions
+     * and returns the new session_version (or null on failure).
      */
-    public function cambiarPropiaPassword(int $id, string $nuevaPassword): bool {
+    public function cambiarPropiaPassword(int $id, string $nuevaPassword): ?int {
         $hash = password_hash($nuevaPassword, PASSWORD_BCRYPT);
         $stmt = $this->db->prepare("
             UPDATE usuarios 
-            SET password_hash = ?, debe_cambiar_password = 0 
+            SET password_hash = ?, debe_cambiar_password = 0, session_version = session_version + 1
             WHERE id = ? AND estado = 'activo'
         ");
         $stmt->execute([$hash, $id]);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() <= 0) {
+            return null;
+        }
+        $stmtVer = $this->db->prepare("SELECT session_version FROM usuarios WHERE id = ? LIMIT 1");
+        $stmtVer->execute([$id]);
+        $ver = $stmtVer->fetchColumn();
+        return $ver !== false ? (int)$ver : null;
     }
 }

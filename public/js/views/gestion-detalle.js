@@ -250,11 +250,13 @@ export async function render(root) {
         btnAgregarNota.innerHTML = '<i class="spinner" style="width:16px; height:16px; border:2px solid transparent; border-top-color:currentColor; border-radius:50%; animation:spin 1s linear infinite; display:inline-block;"></i>';
         
         try {
-            const fd = new FormData();
-            fd.append('nota', texto);
             const res = await fetch(`${apiBase}/social/gestiones/${id}/notas`, {
                 method: 'POST',
-                body: fd
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({ nota: texto })
             });
             const data = await res.json();
             if (data.success) {
@@ -506,17 +508,20 @@ export async function render(root) {
             if (result.isConfirmed) {
                 const { fecha, titulo, usuario } = result.value;
                 try {
-                    const fd = new FormData();
-                    fd.append('titulo', titulo);
-                    fd.append('fecha_hora', fecha.replace('T', ' ') + ':00'); // MySQL format
-                    fd.append('tipo', 'reunion');
-                    fd.append('gestion_id', currentGestion.id);
-                    fd.append('persona_id', currentGestion.persona_id);
-                    fd.append('usuario_id', usuario);
-
                     const res = await fetch(`${apiBase}/agenda/eventos`, {
                         method: 'POST',
-                        body: fd
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            titulo,
+                            fecha_hora: fecha.replace('T', ' ') + ':00', // MySQL format
+                            tipo: 'reunion',
+                            gestion_id: currentGestion.id,
+                            persona_id: currentGestion.persona_id,
+                            usuario_id: usuario
+                        })
                     });
                     const data = await res.json();
                     if (data.success) {

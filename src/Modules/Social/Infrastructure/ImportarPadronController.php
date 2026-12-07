@@ -14,12 +14,16 @@ use App\Shared\Infrastructure\Database\PDOConnection;
 class ImportarPadronController {
 
     /**
-     * Enforce authentication, return current user.
+     * Enforce SuperAdmin authentication (defense-in-depth alongside RouteAuthorizationGuard).
      */
     private function enforceAuth(): array {
         $user = TenantContext::getCurrentUser();
         if (!$user) {
             $this->sendJson(['success' => false, 'error' => 'No autorizado.'], 401);
+            exit;
+        }
+        if (!TenantContext::isSuperAdmin()) {
+            $this->sendJson(['success' => false, 'error' => 'No autorizado. Requiere privilegios de SuperAdmin.'], 403);
             exit;
         }
         return $user;
@@ -45,7 +49,8 @@ class ImportarPadronController {
         $nombreArchivo = mb_substr(basename($nombreArchivo), 0, 255, 'UTF-8');
 
         $alcance = ($_POST['alcance'] ?? 'localidad') === 'parcial' ? 'parcial' : 'localidad';
-        $sobreescribirDomicilios = !empty($_POST['sobreescribir_domicilios']) && $_POST['sobreescribir_domicilios'] === '1' ? 1 : 0;
+        $sobreRaw = $_POST['sobreescribir_domicilios'] ?? '0';
+        $sobreescribirDomicilios = ($sobreRaw === true || $sobreRaw === 1 || (string)$sobreRaw === '1') ? 1 : 0;
         $totalFilas = max(0, (int)($_POST['total_filas'] ?? 0));
 
         try {
@@ -301,8 +306,8 @@ class ImportarPadronController {
             WHERE persona_id = ?
             LIMIT 1
         ");
-        $stmtFindBarrio = $db->prepare("SELECT id FROM barrios WHERE nombre = ? AND localidad = ?");
-        $stmtInsertBarrio = $db->prepare("INSERT INTO barrios (nombre, localidad) VALUES (?, ?)");
+        $stmtFindBarrio = $db->prepare("SELECT id FROM barrios WHERE nombre = ? AND localidad = ? AND (organizacion_id IS NULL OR organizacion_id = ?) LIMIT 1");
+        $stmtInsertBarrio = $db->prepare("INSERT INTO barrios (organizacion_id, nombre, localidad) VALUES (?, ?, ?)");
 
         $stmtInsertPersona = $db->prepare("
             INSERT INTO personas (
@@ -468,11 +473,11 @@ class ImportarPadronController {
 
                 $barrioId = null;
                 if (!empty($barrioNombre)) {
-                    $stmtFindBarrio->execute([$barrioNombre, $localidad]);
+                    $stmtFindBarrio->execute([$barrioNombre, $localidad, $tenantId]);
                     $barrioId = $stmtFindBarrio->fetchColumn();
 
                     if (!$barrioId) {
-                        $stmtInsertBarrio->execute([$barrioNombre, $localidad]);
+                        $stmtInsertBarrio->execute([$tenantId, $barrioNombre, $localidad]);
                         $barrioId = (int)$db->lastInsertId();
                     }
                 }
