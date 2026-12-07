@@ -103,8 +103,10 @@ class EncuestaController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar la encuesta.'], 500);
             }
-        } catch (\InvalidArgumentException | \DomainException $e) {
+        } catch (\InvalidArgumentException $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
