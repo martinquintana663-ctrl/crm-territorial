@@ -2,6 +2,7 @@
 
 namespace App\Shared\Infrastructure\Security;
 
+use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\Database\PDOConnection;
 
 class AuditLogger {
@@ -15,10 +16,8 @@ class AuditLogger {
         try {
             $db = PDOConnection::getConnection();
             
-            // Get IP, handling proxy headers if behind Cloudflare/reverse proxy
-            $ip = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-            // Split comma-separated list of IPs if forwarded
-            $ip = explode(',', $ip)[0];
+            $trustedProxies = ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''));
+            $ip = ProxyTrust::resolveClientIp($_SERVER, $trustedProxies);
             
             $tenantId = TenantContext::getTenantId();
             $userId = TenantContext::getCurrentUserId();

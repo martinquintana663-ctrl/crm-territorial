@@ -4,9 +4,13 @@ namespace App\Modules\Encuestas\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ImportLimitException;
+use App\Shared\Infrastructure\Security\ImportLimitsGuard;
+use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
 use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
+use App\Shared\Infrastructure\AI\IAQuotaService;
 use Exception;
 
 class EncuestaController {
@@ -209,11 +213,14 @@ class EncuestaController {
         $user = $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
 
-        $nombreArchivo = $_POST['nombre_archivo'] ?? 'import_encuesta.csv';
+        $nombreArchivo = mb_substr(basename((string)($_POST['nombre_archivo'] ?? 'import_encuesta.csv')), 0, 255, 'UTF-8');
         $rawRows = $_POST['datos'] ?? [];
 
-        if (empty($rawRows)) {
-            $this->sendJson(['success' => false, 'error' => 'No se enviaron datos para importar.'], 400);
+        try {
+            $guard = new ImportLimitsGuard();
+            $rawRows = $guard->validateSurveyPayload($rawRows);
+        } catch (ImportLimitException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], $e->getHttpStatus());
             return;
         }
 
@@ -343,7 +350,7 @@ class EncuestaController {
             $orgSettings = $stmtOrg->fetch(\PDO::FETCH_ASSOC);
 
             $dailyLimit = (int)($orgSettings['ia_daily_limit'] ?? 0);
-            $orgApiKey = $orgSettings['gemini_api_key'] ?? null;
+            $orgApiKey = SecretCipher::decrypt($orgSettings['gemini_api_key'] ?? null);
 
             if ($dailyLimit === 0) {
                 $this->sendJson([
@@ -372,6 +379,17 @@ class EncuestaController {
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
             if (!empty($apiKey)) {
+                $quotaService = new IAQuotaService($db);
+                $quota = $quotaService->consume($tenantId, (int)$user['id'], $dailyLimit);
+                if (!$quota['allowed']) {
+                    $this->sendJson([
+                        'success' => false,
+                        'error' => 'Alcanzaste el límite diario de consultas de IA para tu usuario.',
+                        'quota' => $quota,
+                    ], 429);
+                    return;
+                }
+
                 $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
                 $postData = GeminiPromptBuilder::buildSurveyAnalysisPayload($stats);
 

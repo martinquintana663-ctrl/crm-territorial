@@ -39,6 +39,7 @@ if (!is_file($autoloadPath)) {
 require_once $autoloadPath;
 
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\Security\ProxyTrust;
 use App\Shared\Infrastructure\Security\TenantContext;
 
 // Load configuration
@@ -55,8 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // Session Security Configuration
-$isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on')
-    || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+$trustedProxies = ProxyTrust::parseTrustedProxies((string) Config::get('TRUSTED_PROXIES', ''));
+$isHttps = ProxyTrust::isHttps($_SERVER, $trustedProxies);
 
 ini_set('session.cookie_httponly', 1);
 ini_set('session.use_only_cookies', 1);
