@@ -1,0 +1,18 @@
+# Exclude dev, test, secret, and documentation files from `git archive` deploy packages
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.github export-ignore
+/.dockerignore export-ignore
+/Dockerfile export-ignore
+/docker-compose*.yml export-ignore
+/.doc export-ignore
+/docs export-ignore
+/.agents export-ignore
+/.agent export-ignore
+/.atl export-ignore
+/scratch export-ignore
+/tests export-ignore
+/phpunit.xml export-ignore
+/skills-lock.json export-ignore
+/database_seed.sql export-ignore
+/*.md export-ignore
