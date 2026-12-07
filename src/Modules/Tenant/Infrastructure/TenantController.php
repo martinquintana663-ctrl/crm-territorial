@@ -90,6 +90,10 @@ class TenantController {
                     'usuario' => $usuario
                 ]
             ], 201);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -119,6 +123,10 @@ class TenantController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar el estado del usuario.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -178,6 +186,10 @@ class TenantController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar el usuario.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -204,6 +216,10 @@ class TenantController {
             } else {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo restablecer la contraseña.'], 500);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 403);
         } catch (\Throwable $e) {
             $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
         }
