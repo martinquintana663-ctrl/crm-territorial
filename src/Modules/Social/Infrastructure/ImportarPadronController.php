@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Security\ImportLimitException;
 use App\Shared\Infrastructure\Security\ImportLimitsGuard;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
 
 class ImportarPadronController {
@@ -75,7 +76,7 @@ class ImportarPadronController {
                 ]
             ]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ImportarPadronController'), 500);
         }
     }
 
@@ -584,8 +585,9 @@ class ImportarPadronController {
                     $db->rollBack();
                 }
                 $errorCount++;
+                $safeMsg = ErrorResponder::logAndMessage($e, 'ImportarPadronController::row');
                 if (count($errors) < 50) {
-                    $errors[] = "Fila $rowNumber (DNI $dni): " . $e->getMessage();
+                    $errors[] = "Fila $rowNumber (DNI $dni): " . $safeMsg;
                 }
             }
         }
@@ -735,7 +737,7 @@ class ImportarPadronController {
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ImportarPadronController'), 500);
         }
     }
 
@@ -759,7 +761,7 @@ class ImportarPadronController {
             $stmt->execute([$tenantId]);
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll()]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ImportarPadronController'), 500);
         }
     }
 

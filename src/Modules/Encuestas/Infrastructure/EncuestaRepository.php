@@ -162,7 +162,7 @@ class EncuestaRepository extends BaseRepository {
      * Get detail of a survey for public view (bypasses tenant enforce, but checks active status).
      */
     public function obtenerPublico(int $id): ?array {
-        $stmt = $this->db->prepare("SELECT * FROM encuestas WHERE id = ?");
+        $stmt = $this->db->prepare("SELECT id, titulo, descripcion, estado, fecha_inicio, fecha_fin, anonima, limitar_respuestas FROM encuestas WHERE id = ?");
         $stmt->execute([$id]);
         $encuesta = $stmt->fetch(\PDO::FETCH_ASSOC);
 
@@ -170,7 +170,7 @@ class EncuestaRepository extends BaseRepository {
             return null;
         }
 
-        $stmtPreg = $this->db->prepare("SELECT * FROM preguntas_encuesta WHERE encuesta_id = ? ORDER BY orden ASC");
+        $stmtPreg = $this->db->prepare("SELECT id, encuesta_id, tipo, pregunta, orden FROM preguntas_encuesta WHERE encuesta_id = ? ORDER BY orden ASC");
         $stmtPreg->execute([$id]);
         $preguntas = $stmtPreg->fetchAll(\PDO::FETCH_ASSOC);
 
@@ -279,6 +279,18 @@ class EncuestaRepository extends BaseRepository {
         }
     }
 
+    private function normalizeOptionalScalarField(array $data, string $field): ?string {
+        if (!array_key_exists($field, $data) || $data[$field] === null) {
+            return null;
+        }
+        $value = $data[$field];
+        if (!is_scalar($value) || is_bool($value)) {
+            throw new \InvalidArgumentException("El campo '{$field}' tiene un formato inválido.");
+        }
+        $trimmed = trim((string)$value);
+        return $trimmed === '' ? null : $trimmed;
+    }
+
     /**
      * Submit a survey response (anonymous, identified, or crm-linked).
      */
@@ -295,10 +307,16 @@ class EncuestaRepository extends BaseRepository {
         EncuestaResponseValidator::assertSurveyAvailable($enc);
 
         $orgId = (int)$enc['organizacion_id'];
-        $dni = !empty($pData['dni']) ? trim($pData['dni']) : null;
-        $telefono = !empty($pData['telefono']) ? trim($pData['telefono']) : null;
-        $nombre = !empty($pData['nombre']) ? trim($pData['nombre']) : null;
-        $email = !empty($pData['email']) ? trim($pData['email']) : null;
+        $dni = $this->normalizeOptionalScalarField($pData, 'dni');
+        $telefono = $this->normalizeOptionalScalarField($pData, 'telefono');
+        $nombre = $this->normalizeOptionalScalarField($pData, 'nombre');
+        $email = $this->normalizeOptionalScalarField($pData, 'email');
+
+        if ((int)$enc['anonima'] === 0) {
+            if ($nombre === null || ($dni === null && $telefono === null)) {
+                throw new \InvalidArgumentException('Debe completar su nombre y al menos un DNI o teléfono para responder esta encuesta.');
+            }
+        }
 
         // Check response limits if configured
         if ((int)$enc['limitar_respuestas'] === 1) {
@@ -306,14 +324,14 @@ class EncuestaRepository extends BaseRepository {
                 $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND organizacion_id = ? AND dni = ?");
                 $stmtCheck->execute([$encuestaId, $orgId, $dni]);
                 if ((int)$stmtCheck->fetchColumn() > 0) {
-                    throw new \DomainException("Ya has respondido esta encuesta anteriormente (DNI registrado).");
+                    throw new \DomainException("Ya existe una respuesta registrada para esta encuesta con los datos proporcionados.");
                 }
             }
             if ($telefono !== null) {
                 $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM respuestas_encuesta WHERE encuesta_id = ? AND organizacion_id = ? AND telefono = ?");
                 $stmtCheck->execute([$encuestaId, $orgId, $telefono]);
                 if ((int)$stmtCheck->fetchColumn() > 0) {
-                    throw new \DomainException("Ya has respondido esta encuesta anteriormente (Teléfono registrado).");
+                    throw new \DomainException("Ya existe una respuesta registrada para esta encuesta con los datos proporcionados.");
                 }
             }
         }

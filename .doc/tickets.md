@@ -105,7 +105,7 @@
   - **Archivos**: [EncuestaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaController.php#L320-L376), [CampanaController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaController.php#L263-L311), [ChatIAController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ChatIAController.php#L167).
   - **Fix**: Extraer un `IAQuotaService` atómico para los 3 controladores de IA, cifrar `organizaciones.gemini_api_key` en reposo, y enviar la clave por header `x-goog-api-key` en lugar de `?key=` en la URL.
 
-- [ ] **SEC-MED-06: Endurecer endpoints públicos de encuestas (`SELECT *`, tokens y rate limit)**
+- [x] **SEC-MED-06: Endurecer endpoints públicos de encuestas (`SELECT *`, tokens y rate limit)**
   - **Archivo**: [EncuestaRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L130-L151), [L249-L270](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Encuestas/Infrastructure/EncuestaRepository.php#L249-L270).
   - **Fix**: Reemplazar `SELECT *` por columnas públicas explícitas, usar tokens/UUID en URLs públicas, agregar rate limit (y también en `/api/auth/login`), exigir datos cuando `anonima = 0` y unificar mensajes de error.
 
@@ -121,7 +121,7 @@
   - **Archivos**: [public/index.html](file:///c:/xampp/htdocs/crm_territorial/public/index.html#L13-L22), [territorio.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/territorio.js#L385-L389), [encuestas.js](file:///c:/xampp/htdocs/crm_territorial/public/js/views/encuestas.js#L1470-L1546).
   - **Fix**: Auto-alojar `lucide`, `leaflet`, `leaflet.heat` y `sweetalert2` en `public/vendor/` (o fijar versiones exactas con `integrity` SHA-384), y cifrar o limpiar `offline_respuestas` al cerrar sesión.
 
-- [ ] **SEC-LOW-01: Centralizar manejo de excepciones HTTP 500 respetando `APP_DEBUG`**
+- [x] **SEC-LOW-01: Centralizar manejo de excepciones HTTP 500 respetando `APP_DEBUG`**
   - **Archivos**: 91 bloques `catch` en los 10 controladores (ej. [AuthController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Auth/Infrastructure/AuthController.php#L174), [SocialController.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L1307)).
   - **Fix**: Loguear el error real con `error_log()` y devolver un mensaje genérico cuando `Config::isDebug()` sea `false`.
 

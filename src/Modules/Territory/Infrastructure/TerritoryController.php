@@ -4,6 +4,7 @@ namespace App\Modules\Territory\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ErrorResponder;
 
 class TerritoryController {
     private BarrioRepository $barrioRepository;
@@ -77,7 +78,7 @@ class TerritoryController {
                 ]
             ], 201);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => 'Error al guardar en base de datos.'], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -145,8 +146,10 @@ class TerritoryController {
                     'longitud' => $longitud
                 ]
             ], 201);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => 'Error al registrar el domicilio: ' . $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -194,7 +197,7 @@ class TerritoryController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -218,7 +221,7 @@ class TerritoryController {
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -232,7 +235,7 @@ class TerritoryController {
             $stmt = $db->query("SELECT id, nombre FROM tipos_visita ORDER BY id ASC");
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll(\PDO::FETCH_ASSOC)]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 
@@ -245,7 +248,7 @@ class TerritoryController {
             $barrios = $this->barrioRepository->all();
             $this->sendJson(['success' => true, 'data' => $barrios]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
     }
 

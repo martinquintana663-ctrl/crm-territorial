@@ -71,7 +71,7 @@ class RolesRepository extends BaseRepository {
             ");
             $stmtCheck->execute([$nombre, $tenantId]);
             if ((int)$stmtCheck->fetchColumn() > 0) {
-                throw new Exception("Ya existe un rol con el nombre '$nombre' en su organización.");
+                throw new \InvalidArgumentException("Ya existe un rol con el nombre '$nombre' en su organización.");
             }
 
             // Insert role
@@ -92,8 +92,10 @@ class RolesRepository extends BaseRepository {
 
             $this->db->commit();
             return $roleId;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
@@ -111,13 +113,13 @@ class RolesRepository extends BaseRepository {
             $roleOrg = $stmtCheck->fetch();
             
             if ($roleOrg === false) {
-                throw new Exception("El rol no existe.");
+                throw new \DomainException("El rol no existe.");
             }
             if ($roleOrg['organizacion_id'] === null) {
-                throw new Exception("No se pueden modificar los roles globales del sistema.");
+                throw new \DomainException("No se pueden modificar los roles globales del sistema.");
             }
             if ((int)$roleOrg['organizacion_id'] !== $tenantId) {
-                throw new Exception("No tenés permiso para editar este rol.");
+                throw new \DomainException("No tenés permiso para editar este rol.");
             }
 
             // Verify name unique (excluding itself)
@@ -127,7 +129,7 @@ class RolesRepository extends BaseRepository {
             ");
             $stmtCheckName->execute([$nombre, $id, $tenantId]);
             if ((int)$stmtCheckName->fetchColumn() > 0) {
-                throw new Exception("Ya existe otro rol con el nombre '$nombre'.");
+                throw new \InvalidArgumentException("Ya existe otro rol con el nombre '$nombre'.");
             }
 
             // Update role
@@ -151,8 +153,10 @@ class RolesRepository extends BaseRepository {
 
             $this->db->commit();
             return true;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
@@ -167,20 +171,20 @@ class RolesRepository extends BaseRepository {
         $roleOrg = $stmtCheck->fetch();
         
         if ($roleOrg === false) {
-            throw new Exception("El rol no existe.");
+            throw new \DomainException("El rol no existe.");
         }
         if ($roleOrg['organizacion_id'] === null) {
-            throw new Exception("No se pueden eliminar los roles globales del sistema.");
+            throw new \DomainException("No se pueden eliminar los roles globales del sistema.");
         }
         if ((int)$roleOrg['organizacion_id'] !== $tenantId) {
-            throw new Exception("No tenés permiso para eliminar este rol.");
+            throw new \DomainException("No tenés permiso para eliminar este rol.");
         }
 
         // Verify no user is assigned to this role
         $stmtCheckUsers = $this->db->prepare("SELECT COUNT(*) FROM usuarios WHERE rol_id = ?");
         $stmtCheckUsers->execute([$id]);
         if ((int)$stmtCheckUsers->fetchColumn() > 0) {
-            throw new Exception("No se puede eliminar el rol porque tiene usuarios asignados.");
+            throw new \DomainException("No se puede eliminar el rol porque tiene usuarios asignados.");
         }
 
         $stmt = $this->db->prepare("DELETE FROM roles WHERE id = ? AND organizacion_id = ?");

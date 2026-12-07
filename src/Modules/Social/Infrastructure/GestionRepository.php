@@ -57,14 +57,14 @@ class GestionRepository extends BaseRepository {
         $orgId = $stmtCheck->fetchColumn();
 
         if ($orgId === false || (int)$orgId !== $tenantId) {
-            throw new Exception("La persona seleccionada no pertenece a la organización.");
+            throw new \DomainException("La persona seleccionada no pertenece a la organización.");
         }
 
         // 2. Validate tipo_gestion exists and is global or belongs to this organization
         $stmtCheckType = $this->db->prepare("SELECT COUNT(*) FROM tipos_gestion WHERE id = ? AND (organizacion_id IS NULL OR organizacion_id = ?)");
         $stmtCheckType->execute([$tipoGestionId, $tenantId]);
         if ((int)$stmtCheckType->fetchColumn() === 0) {
-            throw new Exception("El tipo de gestión seleccionado no existe o no pertenece a la organización.");
+            throw new \InvalidArgumentException("El tipo de gestión seleccionado no existe o no pertenece a la organización.");
         }
 
         // 3. Insert new request (default state: 1 = 'Pendiente')
@@ -123,14 +123,14 @@ class GestionRepository extends BaseRepository {
         $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM gestiones WHERE id = ? AND organizacion_id = ?");
         $stmtCheck->execute([$id, $tenantId]);
         if ((int)$stmtCheck->fetchColumn() === 0) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         // Verify state exists
         $stmtCheckState = $this->db->prepare("SELECT COUNT(*) FROM estados_gestion WHERE id = ?");
         $stmtCheckState->execute([$estadoId]);
         if ((int)$stmtCheckState->fetchColumn() === 0) {
-            throw new Exception("El estado de gestión seleccionado no existe.");
+            throw new \InvalidArgumentException("El estado de gestión seleccionado no existe.");
         }
 
         $stmt = $this->db->prepare("UPDATE gestiones SET estado_id = ?, updated_at = NOW() WHERE id = ? AND organizacion_id = ?");
@@ -172,7 +172,7 @@ class GestionRepository extends BaseRepository {
         $gestion = $stmt->fetch();
 
         if (!$gestion) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         // 2. Get Notes
@@ -213,7 +213,7 @@ class GestionRepository extends BaseRepository {
         $stmtCheck = $this->db->prepare("SELECT COUNT(*) FROM gestiones WHERE id = ? AND organizacion_id = ?");
         $stmtCheck->execute([$gestionId, $tenantId]);
         if ((int)$stmtCheck->fetchColumn() === 0) {
-            throw new Exception("La gestión seleccionada no existe o no pertenece a la organización.");
+            throw new \DomainException("La gestión seleccionada no existe o no pertenece a la organización.");
         }
 
         $stmt = $this->db->prepare("
