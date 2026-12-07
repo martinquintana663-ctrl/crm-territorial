@@ -29,7 +29,7 @@
   - **Problema**: Existen scripts sin autenticación versionados en Git: [scratch/check_users.php](file:///c:/xampp/htdocs/crm_territorial/scratch/check_users.php) (imprime `password_hash`), [scratch/update_password.php](file:///c:/xampp/htdocs/crm_territorial/scratch/update_password.php) (resetea `admin@esperanza.org` a `admin123`), [scratch/run_migration.php](file:///c:/xampp/htdocs/crm_territorial/scratch/run_migration.php), [dump_respuestas.php](file:///c:/xampp/htdocs/crm_territorial/dump_respuestas.php), [schema_objetivos.php](file:///c:/xampp/htdocs/crm_territorial/schema_objetivos.php) y [test_puntero.php](file:///c:/xampp/htdocs/crm_territorial/test_puntero.php).
   - **Fix**: Eliminar los scripts rotos/inseguros del repo (o exigir `PHP_SAPI === 'cli'` y excluir `scratch/`, `tests/`, `.doc/`, `.agents/`, `database_seed.sql` del paquete de subida y crear `.dockerignore`).
 
-- [ ] **HOST-05: Empaquetar `vendor/` de producción y corregir parser de `.env`**
+- [x] **HOST-05: Empaquetar `vendor/` de producción y corregir parser de `.env`**
   - **Problema**: `vendor/` está en `.gitignore` y hoy tiene dependencias de dev (`phpunit`). Además, [Config::load()](file:///c:/xampp/htdocs/crm_territorial/src/Shared/Infrastructure/Config/Config.php#L18-L34) no limpia comillas ni comentarios `#` inline, lo que rompe contraseñas de MySQL con caracteres especiales, y `Config::get()` hace fallback a `$_SERVER`.
   - **Fix**: Corregir `Config::load()` para manejar comillas/comentarios y quitar fallback genérico a `$_SERVER`. Al desplegar en Hostinger, generar `vendor/` con `composer install --no-dev --optimize-autoloader` (por SSH en Hostinger o empaquetado local para PHP 8.2).
 
