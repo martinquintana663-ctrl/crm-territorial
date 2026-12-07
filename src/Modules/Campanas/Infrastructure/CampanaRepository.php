@@ -4,28 +4,91 @@ namespace App\Modules\Campanas\Infrastructure;
 
 use App\Shared\Infrastructure\Database\BaseRepository;
 use App\Shared\Infrastructure\Security\TenantContext;
-use Exception;
 
 class CampanaRepository extends BaseRepository {
     protected string $table = 'campanas';
     protected bool $isTenantTable = true;
 
     /**
+     * Require a valid positive tenant ID (fail-closed if tenant context is missing or 0).
+     */
+    private function requireTenantId(): int {
+        $tenantId = $this->enforceTenantContext();
+        if ($tenantId <= 0) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+        return $tenantId;
+    }
+
+    /**
+     * Verify that a campaign exists and belongs to the active organization.
+     */
+    private function assertCampanaOwnership(int $campanaId, int $tenantId, bool $forUpdate = false): void {
+        if ($campanaId <= 0) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+
+        $lockClause = ($forUpdate && $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'sqlite')
+            ? ' FOR UPDATE'
+            : '';
+
+        $stmt = $this->db->prepare("SELECT id FROM campanas WHERE id = ? AND organizacion_id = ?{$lockClause}");
+        $stmt->execute([$campanaId, $tenantId]);
+        if (!$stmt->fetchColumn()) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+    }
+
+    /**
+     * Verify that a user belongs to the active organization (or is the acting SuperAdmin).
+     */
+    private function assertUsuarioOwnership(int $usuarioId, int $tenantId): void {
+        if ($usuarioId <= 0) {
+            throw new \InvalidArgumentException('Usuario inválido.');
+        }
+
+        if (TenantContext::isSuperAdmin() && $usuarioId === TenantContext::getCurrentUserId()) {
+            return;
+        }
+
+        $stmt = $this->db->prepare("SELECT id FROM usuarios WHERE id = ? AND organizacion_id = ?");
+        $stmt->execute([$usuarioId, $tenantId]);
+        if (!$stmt->fetchColumn()) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+    }
+
+    /**
+     * Verify that a persona belongs to the active organization.
+     */
+    private function assertPersonaOwnership(int $personaId, int $tenantId): void {
+        if ($personaId <= 0) {
+            throw new \InvalidArgumentException('Persona inválida.');
+        }
+
+        $stmt = $this->db->prepare("SELECT id FROM personas WHERE id = ? AND organizacion_id = ?");
+        $stmt->execute([$personaId, $tenantId]);
+        if (!$stmt->fetchColumn()) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+    }
+
+    /**
      * List all campaigns for the active organization.
      */
     public function listarTodas(): array {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
         $stmt = $this->db->prepare("
             SELECT c.*, CONCAT(u.nombre, ' ', u.apellido) AS responsable_nombre,
                    (SELECT COUNT(*) FROM campanas_equipos WHERE campana_id = c.id) AS total_equipo,
                    (SELECT COUNT(*) FROM campanas_objetivos WHERE campana_id = c.id) AS total_objetivos,
                    (SELECT COUNT(*) FROM campanas_actividades WHERE campana_id = c.id) AS total_actividades
             FROM campanas c
-            INNER JOIN usuarios u ON c.usuario_id = u.id
+            INNER JOIN usuarios u ON c.usuario_id = u.id AND u.organizacion_id = ?
             WHERE c.organizacion_id = ?
             ORDER BY c.created_at DESC
         ");
-        $stmt->execute([$tenantId]);
+        $stmt->execute([$tenantId, $tenantId]);
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
@@ -33,7 +96,39 @@ class CampanaRepository extends BaseRepository {
      * Create a new campaign with objectives, segments, and teams in a transaction.
      */
     public function crear(array $data): int {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+
+        $usuarioId = (int)($data['usuario_id'] ?? 0);
+        $campanaPadreId = !empty($data['campana_padre_id']) ? (int)$data['campana_padre_id'] : null;
+
+        $verifiedUsers = [];
+        $this->assertUsuarioOwnership($usuarioId, $tenantId);
+        $verifiedUsers[$usuarioId] = true;
+
+        if ($campanaPadreId !== null) {
+            $this->assertCampanaOwnership($campanaPadreId, $tenantId);
+        }
+
+        $objetivos = is_array($data['objetivos'] ?? null) ? $data['objetivos'] : [];
+        foreach ($objetivos as $obj) {
+            if (!empty($obj['responsable_id'])) {
+                $respId = (int)$obj['responsable_id'];
+                if (!isset($verifiedUsers[$respId])) {
+                    $this->assertUsuarioOwnership($respId, $tenantId);
+                    $verifiedUsers[$respId] = true;
+                }
+            }
+        }
+
+        $equipos = is_array($data['equipos'] ?? null) ? $data['equipos'] : [];
+        foreach ($equipos as $eq) {
+            $eqUserId = (int)($eq['usuario_id'] ?? 0);
+            if (!isset($verifiedUsers[$eqUserId])) {
+                $this->assertUsuarioOwnership($eqUserId, $tenantId);
+                $verifiedUsers[$eqUserId] = true;
+            }
+        }
+
         $this->db->beginTransaction();
 
         try {
@@ -49,20 +144,20 @@ class CampanaRepository extends BaseRepository {
                 $data['estado'] ?? 'planificacion',
                 !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
                 !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
-                $data['usuario_id'],
-                !empty($data['campana_padre_id']) ? (int)$data['campana_padre_id'] : null,
+                $usuarioId,
+                $campanaPadreId,
                 $data['color_id'] ?? '#6366f1',
                 $data['observaciones'] ?? null
             ]);
             $campanaId = (int)$this->db->lastInsertId();
 
             // 2. Insert Objetivos
-            if (!empty($data['objetivos'])) {
-                foreach ($data['objetivos'] as $obj) {
-                    $stmtObj = $this->db->prepare("
-                        INSERT INTO campanas_objetivos (campana_id, tipo, nombre, meta_numerica, avance_numerico, fecha_limite, usuario_id, estado)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ");
+            if (!empty($objetivos)) {
+                $stmtObj = $this->db->prepare("
+                    INSERT INTO campanas_objetivos (campana_id, tipo, nombre, meta_numerica, avance_numerico, fecha_limite, usuario_id, estado)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                foreach ($objetivos as $obj) {
                     $stmtObj->execute([
                         $campanaId,
                         $obj['tipo'],
@@ -78,11 +173,11 @@ class CampanaRepository extends BaseRepository {
 
             // 3. Insert Segmentos
             if (!empty($data['segmentos'])) {
+                $stmtSeg = $this->db->prepare("
+                    INSERT INTO campanas_segmentos (campana_id, filtro_tipo, campo, valor)
+                    VALUES (?, ?, ?, ?)
+                ");
                 foreach ($data['segmentos'] as $seg) {
-                    $stmtSeg = $this->db->prepare("
-                        INSERT INTO campanas_segmentos (campana_id, filtro_tipo, campo, valor)
-                        VALUES (?, ?, ?, ?)
-                    ");
                     $stmtSeg->execute([
                         $campanaId,
                         $seg['filtro_tipo'],
@@ -93,12 +188,12 @@ class CampanaRepository extends BaseRepository {
             }
 
             // 4. Insert Equipos
-            if (!empty($data['equipos'])) {
-                foreach ($data['equipos'] as $eq) {
-                    $stmtEq = $this->db->prepare("
-                        INSERT INTO campanas_equipos (campana_id, usuario_id, rol_campana)
-                        VALUES (?, ?, ?)
-                    ");
+            if (!empty($equipos)) {
+                $stmtEq = $this->db->prepare("
+                    INSERT INTO campanas_equipos (campana_id, usuario_id, rol_campana)
+                    VALUES (?, ?, ?)
+                ");
+                foreach ($equipos as $eq) {
                     $stmtEq->execute([
                         $campanaId,
                         (int)$eq['usuario_id'],
@@ -109,8 +204,10 @@ class CampanaRepository extends BaseRepository {
 
             $this->db->commit();
             return $campanaId;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
@@ -119,14 +216,53 @@ class CampanaRepository extends BaseRepository {
      * Update an existing campaign.
      */
     public function actualizar(int $id, array $data): bool {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+
+        $usuarioId = (int)($data['usuario_id'] ?? 0);
+        $campanaPadreId = !empty($data['campana_padre_id']) ? (int)$data['campana_padre_id'] : null;
+
+        if ($campanaPadreId !== null && $campanaPadreId === $id) {
+            throw new \InvalidArgumentException('Una campaña no puede ser su propia campaña padre.');
+        }
+
+        $verifiedUsers = [];
+        $this->assertUsuarioOwnership($usuarioId, $tenantId);
+        $verifiedUsers[$usuarioId] = true;
+
+        if ($campanaPadreId !== null) {
+            $this->assertCampanaOwnership($campanaPadreId, $tenantId);
+        }
+
+        $objetivos = is_array($data['objetivos'] ?? null) ? $data['objetivos'] : [];
+        foreach ($objetivos as $obj) {
+            if (!empty($obj['responsable_id'])) {
+                $respId = (int)$obj['responsable_id'];
+                if (!isset($verifiedUsers[$respId])) {
+                    $this->assertUsuarioOwnership($respId, $tenantId);
+                    $verifiedUsers[$respId] = true;
+                }
+            }
+        }
+
+        $equipos = is_array($data['equipos'] ?? null) ? $data['equipos'] : [];
+        foreach ($equipos as $eq) {
+            $eqUserId = (int)($eq['usuario_id'] ?? 0);
+            if (!isset($verifiedUsers[$eqUserId])) {
+                $this->assertUsuarioOwnership($eqUserId, $tenantId);
+                $verifiedUsers[$eqUserId] = true;
+            }
+        }
+
         $this->db->beginTransaction();
 
         try {
+            // 0. Lock and verify campaign ownership before mutating any child table
+            $this->assertCampanaOwnership($id, $tenantId, true);
+
             // 1. Update Cabecera
             $stmt = $this->db->prepare("
                 UPDATE campanas 
-                SET nombre = ?, descripcion = ?, estado = ?, fecha_inicio = ?, fecha_fin = ?, usuario_id = ?, campana_padre_id = ?, color_id = ?, observaciones = ?, updated_at = NOW()
+                SET nombre = ?, descripcion = ?, estado = ?, fecha_inicio = ?, fecha_fin = ?, usuario_id = ?, campana_padre_id = ?, color_id = ?, observaciones = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND organizacion_id = ?
             ");
             $stmt->execute([
@@ -135,23 +271,23 @@ class CampanaRepository extends BaseRepository {
                 $data['estado'] ?? 'planificacion',
                 !empty($data['fecha_inicio']) ? $data['fecha_inicio'] : null,
                 !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
-                $data['usuario_id'],
-                !empty($data['campana_padre_id']) ? (int)$data['campana_padre_id'] : null,
+                $usuarioId,
+                $campanaPadreId,
                 $data['color_id'] ?? '#6366f1',
                 $data['observaciones'] ?? null,
                 $id,
                 $tenantId
             ]);
 
-            // 2. Clear and Insert Objetivos (Delta updates simplification)
+            // 2. Clear and Insert Objetivos
             $stmtDelObj = $this->db->prepare("DELETE FROM campanas_objetivos WHERE campana_id = ?");
             $stmtDelObj->execute([$id]);
-            if (!empty($data['objetivos'])) {
-                foreach ($data['objetivos'] as $obj) {
-                    $stmtObj = $this->db->prepare("
-                        INSERT INTO campanas_objetivos (campana_id, tipo, nombre, meta_numerica, avance_numerico, fecha_limite, usuario_id, estado)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ");
+            if (!empty($objetivos)) {
+                $stmtObj = $this->db->prepare("
+                    INSERT INTO campanas_objetivos (campana_id, tipo, nombre, meta_numerica, avance_numerico, fecha_limite, usuario_id, estado)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                foreach ($objetivos as $obj) {
                     $stmtObj->execute([
                         $id,
                         $obj['tipo'],
@@ -169,11 +305,11 @@ class CampanaRepository extends BaseRepository {
             $stmtDelSeg = $this->db->prepare("DELETE FROM campanas_segmentos WHERE campana_id = ?");
             $stmtDelSeg->execute([$id]);
             if (!empty($data['segmentos'])) {
+                $stmtSeg = $this->db->prepare("
+                    INSERT INTO campanas_segmentos (campana_id, filtro_tipo, campo, valor)
+                    VALUES (?, ?, ?, ?)
+                ");
                 foreach ($data['segmentos'] as $seg) {
-                    $stmtSeg = $this->db->prepare("
-                        INSERT INTO campanas_segmentos (campana_id, filtro_tipo, campo, valor)
-                        VALUES (?, ?, ?, ?)
-                    ");
                     $stmtSeg->execute([
                         $id,
                         $seg['filtro_tipo'],
@@ -186,12 +322,12 @@ class CampanaRepository extends BaseRepository {
             // 4. Clear and Insert Equipos
             $stmtDelEq = $this->db->prepare("DELETE FROM campanas_equipos WHERE campana_id = ?");
             $stmtDelEq->execute([$id]);
-            if (!empty($data['equipos'])) {
-                foreach ($data['equipos'] as $eq) {
-                    $stmtEq = $this->db->prepare("
-                        INSERT INTO campanas_equipos (campana_id, usuario_id, rol_campana)
-                        VALUES (?, ?, ?)
-                    ");
+            if (!empty($equipos)) {
+                $stmtEq = $this->db->prepare("
+                    INSERT INTO campanas_equipos (campana_id, usuario_id, rol_campana)
+                    VALUES (?, ?, ?)
+                ");
+                foreach ($equipos as $eq) {
                     $stmtEq->execute([
                         $id,
                         (int)$eq['usuario_id'],
@@ -202,8 +338,10 @@ class CampanaRepository extends BaseRepository {
 
             $this->db->commit();
             return true;
-        } catch (Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
     }
@@ -212,7 +350,7 @@ class CampanaRepository extends BaseRepository {
      * Get detail of a campaign.
      */
     public function obtenerDetalle(int $id): ?array {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
 
         $stmt = $this->db->prepare("SELECT * FROM campanas WHERE id = ? AND organizacion_id = ?");
         $stmt->execute([$id, $tenantId]);
@@ -226,10 +364,10 @@ class CampanaRepository extends BaseRepository {
         $stmtObj = $this->db->prepare("
             SELECT co.*, CONCAT(u.nombre, ' ', u.apellido) AS responsable_nombre
             FROM campanas_objetivos co
-            LEFT JOIN usuarios u ON co.usuario_id = u.id
+            LEFT JOIN usuarios u ON co.usuario_id = u.id AND u.organizacion_id = ?
             WHERE co.campana_id = ?
         ");
-        $stmtObj->execute([$id]);
+        $stmtObj->execute([$tenantId, $id]);
         $campana['objetivos'] = $stmtObj->fetchAll(\PDO::FETCH_ASSOC);
 
         // Get Segments
@@ -242,10 +380,10 @@ class CampanaRepository extends BaseRepository {
             SELECT ce.*, u.nombre, u.apellido, u.email, u.estado AS usuario_estado,
                    (SELECT COUNT(*) FROM campanas_actividades WHERE campana_id = ce.campana_id AND usuario_id = ce.usuario_id) AS cant_actividades
             FROM campanas_equipos ce
-            INNER JOIN usuarios u ON ce.usuario_id = u.id
+            INNER JOIN usuarios u ON ce.usuario_id = u.id AND u.organizacion_id = ?
             WHERE ce.campana_id = ?
         ");
-        $stmtEq->execute([$id]);
+        $stmtEq->execute([$tenantId, $id]);
         $campana['equipos'] = $stmtEq->fetchAll(\PDO::FETCH_ASSOC);
 
         return $campana;
@@ -255,6 +393,12 @@ class CampanaRepository extends BaseRepository {
      * Register a campaign field activity.
      */
     public function registrarActividad(int $campanaId, array $data): int {
+        $tenantId = $this->requireTenantId();
+        $usuarioId = (int)($data['usuario_id'] ?? 0);
+
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+        $this->assertUsuarioOwnership($usuarioId, $tenantId);
+
         $stmt = $this->db->prepare("
             INSERT INTO campanas_actividades (campana_id, tipo, fecha, hora, lugar, usuario_id, descripcion, resultado)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -265,7 +409,7 @@ class CampanaRepository extends BaseRepository {
             $data['fecha'],
             !empty($data['hora']) ? $data['hora'] : null,
             $data['lugar'] ?? null,
-            $data['usuario_id'],
+            $usuarioId,
             $data['descripcion'] ?? null,
             $data['resultado'] ?? null
         ]);
@@ -276,14 +420,22 @@ class CampanaRepository extends BaseRepository {
      * Register a contact outcome.
      */
     public function registrarContacto(int $campanaId, array $data): int {
+        $tenantId = $this->requireTenantId();
+        $personaId = (int)($data['persona_id'] ?? 0);
+        $usuarioId = (int)($data['usuario_id'] ?? 0);
+
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+        $this->assertPersonaOwnership($personaId, $tenantId);
+        $this->assertUsuarioOwnership($usuarioId, $tenantId);
+
         $stmt = $this->db->prepare("
             INSERT INTO campanas_contactos (campana_id, persona_id, usuario_id, medio, resultado, voto_comprometido, observacion)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $campanaId,
-            $data['persona_id'],
-            $data['usuario_id'],
+            $personaId,
+            $usuarioId,
             $data['medio'],
             $data['resultado'],
             $data['voto_comprometido'] ?? 'indeciso',
@@ -296,7 +448,8 @@ class CampanaRepository extends BaseRepository {
      * Get dashboard metrics in real-time.
      */
     public function obtenerMétricasDashboard(int $campanaId): array {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+        $this->assertCampanaOwnership($campanaId, $tenantId);
 
         // 1. Total Contactos Realizados
         $stmtCont = $this->db->prepare("SELECT COUNT(*) FROM campanas_contactos WHERE campana_id = ?");
@@ -317,14 +470,14 @@ class CampanaRepository extends BaseRepository {
         $stmtBarrios = $this->db->prepare("
             SELECT b.nombre AS barrio_nombre, COUNT(DISTINCT cc.persona_id) AS total_alcanzados
             FROM campanas_contactos cc
-            INNER JOIN personas p ON cc.persona_id = p.id
+            INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
             INNER JOIN domicilios d ON d.persona_id = p.id
             INNER JOIN barrios b ON d.barrio_id = b.id
             WHERE cc.campana_id = ?
             GROUP BY b.nombre
             ORDER BY total_alcanzados DESC
         ");
-        $stmtBarrios->execute([$campanaId]);
+        $stmtBarrios->execute([$tenantId, $campanaId]);
         $barriosDist = $stmtBarrios->fetchAll(\PDO::FETCH_ASSOC);
 
         // 4. Actividades por Tipo
@@ -341,25 +494,25 @@ class CampanaRepository extends BaseRepository {
         $stmtRend = $this->db->prepare("
             SELECT u.nombre, u.apellido, COUNT(cc.id) AS contactos_realizados
             FROM campanas_contactos cc
-            INNER JOIN usuarios u ON cc.usuario_id = u.id
+            INNER JOIN usuarios u ON cc.usuario_id = u.id AND u.organizacion_id = ?
             WHERE cc.campana_id = ?
             GROUP BY u.id, u.nombre, u.apellido
             ORDER BY contactos_realizados DESC
             LIMIT 10
         ");
-        $stmtRend->execute([$campanaId]);
+        $stmtRend->execute([$tenantId, $campanaId]);
         $militantesRend = $stmtRend->fetchAll(\PDO::FETCH_ASSOC);
 
         // 6. Actividades Recientes
         $stmtRec = $this->db->prepare("
             SELECT ca.*, CONCAT(u.nombre, ' ', u.apellido) AS responsable_nombre
             FROM campanas_actividades ca
-            INNER JOIN usuarios u ON ca.usuario_id = u.id
+            INNER JOIN usuarios u ON ca.usuario_id = u.id AND u.organizacion_id = ?
             WHERE ca.campana_id = ?
             ORDER BY ca.fecha DESC, ca.created_at DESC
             LIMIT 10
         ");
-        $stmtRec->execute([$campanaId]);
+        $stmtRec->execute([$tenantId, $campanaId]);
         $recientesAct = $stmtRec->fetchAll(\PDO::FETCH_ASSOC);
 
         // 7. Contactos Recientes
@@ -370,15 +523,15 @@ class CampanaRepository extends BaseRepository {
                    p.dni, p.telefono, p.fecha_nacimiento, p.circuito_votacion, p.escuela_votacion,
                    d.calle, d.numero, b.nombre AS barrio_nombre
             FROM campanas_contactos cc
-            INNER JOIN usuarios u ON cc.usuario_id = u.id
-            INNER JOIN personas p ON cc.persona_id = p.id
+            INNER JOIN usuarios u ON cc.usuario_id = u.id AND u.organizacion_id = ?
+            INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
             LEFT JOIN domicilios d ON d.persona_id = p.id
             LEFT JOIN barrios b ON d.barrio_id = b.id
             WHERE cc.campana_id = ?
             ORDER BY cc.created_at DESC
             LIMIT 15
         ");
-        $stmtContRec->execute([$campanaId]);
+        $stmtContRec->execute([$tenantId, $tenantId, $campanaId]);
         $contactosRecientes = $stmtContRec->fetchAll(\PDO::FETCH_ASSOC);
 
         return [
@@ -396,9 +549,12 @@ class CampanaRepository extends BaseRepository {
      * Get historical variance / comparative.
      */
     public function obtenerComparativa(int $campanaId, ?int $campanaAnteriorId = null): array {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
 
-        // If no target comparison campaign, guess the latest finalized one
+        // Verify ownership of primary campaign before any lookup
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+
+        // If no target comparison campaign, guess the latest finalized one in the same org
         if ($campanaAnteriorId === null) {
             $stmtPrev = $this->db->prepare("
                 SELECT id FROM campanas 
@@ -406,21 +562,24 @@ class CampanaRepository extends BaseRepository {
                 ORDER BY created_at DESC LIMIT 1
             ");
             $stmtPrev->execute([$tenantId, $campanaId]);
-            $campanaAnteriorId = $stmtPrev->fetchColumn() ?: null;
+            $prevId = $stmtPrev->fetchColumn();
+            $campanaAnteriorId = $prevId ? (int)$prevId : null;
+        } else {
+            $this->assertCampanaOwnership($campanaAnteriorId, $tenantId);
         }
 
         $c1Stats = $this->obtenerMétricasDashboard($campanaId);
         $c2Stats = $campanaAnteriorId ? $this->obtenerMétricasDashboard($campanaAnteriorId) : null;
 
-        // Get titles
-        $stmtTitle1 = $this->db->prepare("SELECT nombre FROM campanas WHERE id = ?");
-        $stmtTitle1->execute([$campanaId]);
+        // Get titles scoped by organizacion_id
+        $stmtTitle1 = $this->db->prepare("SELECT nombre FROM campanas WHERE id = ? AND organizacion_id = ?");
+        $stmtTitle1->execute([$campanaId, $tenantId]);
         $t1 = $stmtTitle1->fetchColumn();
 
         $t2 = 'Ninguna';
         if ($campanaAnteriorId) {
-            $stmtTitle2 = $this->db->prepare("SELECT nombre FROM campanas WHERE id = ?");
-            $stmtTitle2->execute([$campanaAnteriorId]);
+            $stmtTitle2 = $this->db->prepare("SELECT nombre FROM campanas WHERE id = ? AND organizacion_id = ?");
+            $stmtTitle2->execute([$campanaAnteriorId, $tenantId]);
             $t2 = $stmtTitle2->fetchColumn();
         }
 
@@ -431,11 +590,19 @@ class CampanaRepository extends BaseRepository {
             'stats_anterior' => $c2Stats
         ];
     }
+
     /**
      * Objectives Management
      */
     public function agregarObjetivo(int $campanaId, array $data): int {
-        $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+
+        $responsableId = !empty($data['responsable_id']) ? (int)$data['responsable_id'] : null;
+        if ($responsableId !== null) {
+            $this->assertUsuarioOwnership($responsableId, $tenantId);
+        }
+
         $stmt = $this->db->prepare("
             INSERT INTO campanas_objetivos (campana_id, tipo, nombre, meta_numerica, avance_numerico, fecha_limite, usuario_id, estado)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -447,14 +614,27 @@ class CampanaRepository extends BaseRepository {
             (int)($data['meta_numerica'] ?? 0),
             (int)($data['avance_numerico'] ?? 0),
             !empty($data['fecha_limite']) ? $data['fecha_limite'] : null,
-            !empty($data['responsable_id']) ? (int)$data['responsable_id'] : null,
+            $responsableId,
             $data['estado'] ?? 'pendiente'
         ]);
         return (int)$this->db->lastInsertId();
     }
 
     public function actualizarObjetivo(int $campanaId, int $objId, array $data): bool {
-        $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+
+        $stmtExists = $this->db->prepare("SELECT id FROM campanas_objetivos WHERE id = ? AND campana_id = ?");
+        $stmtExists->execute([$objId, $campanaId]);
+        if (!$stmtExists->fetchColumn()) {
+            throw new \DomainException('Recurso no encontrado.');
+        }
+
+        $responsableId = !empty($data['responsable_id']) ? (int)$data['responsable_id'] : null;
+        if ($responsableId !== null) {
+            $this->assertUsuarioOwnership($responsableId, $tenantId);
+        }
+
         $stmt = $this->db->prepare("
             UPDATE campanas_objetivos 
             SET tipo = ?, nombre = ?, meta_numerica = ?, avance_numerico = ?, fecha_limite = ?, usuario_id = ?, estado = ?
@@ -466,7 +646,7 @@ class CampanaRepository extends BaseRepository {
             (int)($data['meta_numerica'] ?? 0),
             (int)($data['avance_numerico'] ?? 0),
             !empty($data['fecha_limite']) ? $data['fecha_limite'] : null,
-            !empty($data['responsable_id']) ? (int)$data['responsable_id'] : null,
+            $responsableId,
             $data['estado'] ?? 'pendiente',
             $objId,
             $campanaId
@@ -474,17 +654,21 @@ class CampanaRepository extends BaseRepository {
     }
 
     public function eliminarObjetivo(int $campanaId, int $objId): bool {
-        $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
+        $this->assertCampanaOwnership($campanaId, $tenantId);
+
         $stmt = $this->db->prepare("DELETE FROM campanas_objetivos WHERE id = ? AND campana_id = ?");
-        return $stmt->execute([$objId, $campanaId]);
+        $stmt->execute([$objId, $campanaId]);
+        return $stmt->rowCount() > 0;
     }
 
     /**
      * Delete campaign.
      */
     public function eliminar(int $id): bool {
-        $tenantId = $this->enforceTenantContext();
+        $tenantId = $this->requireTenantId();
         $stmt = $this->db->prepare("DELETE FROM campanas WHERE id = ? AND organizacion_id = ?");
-        return $stmt->execute([$id, $tenantId]);
+        $stmt->execute([$id, $tenantId]);
+        return $stmt->rowCount() > 0;
     }
 }

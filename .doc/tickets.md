@@ -47,7 +47,7 @@
   - **Problema**: `registrarRespuesta()` no verifica `estado = 'activa'` ni que `pregunta_id`/`opcion_id` pertenezcan a `$encuestaId`; `obtenerResultados()` agrupa solo por `pregunta_id`, permitiendo a un atacante anónimo contaminar encuestas de cualquier organización.
   - **Fix**: Exigir `estado = 'activa'` y rango de fechas vigentes, validar que cada `pregunta_id`/`opcion_id` pertenezca a `$encuestaId`, y filtrar `obtenerResultados()` por `re.encuesta_id` y `re.organizacion_id`.
 
-- [ ] **SEC-HIGH-03: Corregir IDOR multi-tenant y fuga de PII en `CampanaRepository`**
+- [x] **SEC-HIGH-03: Corregir IDOR multi-tenant y fuga de PII en `CampanaRepository`**
   - **Archivo**: [CampanaRepository.php](file:///c:/xampp/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaRepository.php#L98-L480).
   - **Problema**: `actualizar()` borra y reemplaza objetivos/segmentos/equipos de campañas ajenas sin chequear `rowCount()`; `obtenerMétricasDashboard()`, `obtenerComparativa()`, `registrarActividad()`, `registrarContacto()` y el CRUD de objetivos omiten verificar `organizacion_id`, exponiendo DNI/teléfonos/domicilios de otros tenants y permitiendo modificar campañas ajenas.
   - **Fix**: Agregar verificación obligatoria `SELECT id FROM campanas WHERE id = ? AND organizacion_id = ?` al inicio de cada método, validar pertenencia de `persona_id` y `usuario_id`, y agregar `organizacion_id` en todos los `JOIN`.

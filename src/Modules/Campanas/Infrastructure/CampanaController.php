@@ -25,13 +25,27 @@ class CampanaController {
         return $user;
     }
 
+    private function handleException(\Throwable $e): void {
+        if ($e instanceof \InvalidArgumentException) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+            return;
+        }
+        if ($e instanceof \DomainException) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 404);
+            return;
+        }
+        error_log('[CampanaController] ' . $e->getMessage());
+        $msg = Config::isDebug() ? $e->getMessage() : 'Error interno del servidor.';
+        $this->sendJson(['success' => false, 'error' => $msg], 500);
+    }
+
     public function listar(): void {
         $this->enforceAuth();
         try {
             $campanas = $this->repository->listarTodas();
             $this->sendJson(['success' => true, 'data' => $campanas]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -56,7 +70,7 @@ class CampanaController {
             AuditLogger::log('alta', "Creada campaña política ID $id: {$data['nombre']}");
             $this->sendJson(['success' => true, 'data' => ['id' => $id]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -70,12 +84,12 @@ class CampanaController {
             }
             $this->sendJson(['success' => true, 'data' => $campana]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
     public function actualizar(int $id): void {
-        $this->enforceAuth();
+        $user = $this->enforceAuth();
         $data = $_POST;
 
         if (empty($data)) {
@@ -88,6 +102,10 @@ class CampanaController {
             return;
         }
 
+        if (empty($data['usuario_id'])) {
+            $data['usuario_id'] = $user['id'];
+        }
+
         try {
             $success = $this->repository->actualizar($id, $data);
             if ($success) {
@@ -97,7 +115,7 @@ class CampanaController {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar la campaña.'], 500);
             }
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -112,7 +130,7 @@ class CampanaController {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo eliminar la campaña o no existe.'], 404);
             }
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -137,7 +155,7 @@ class CampanaController {
             AuditLogger::log('alta', "Registrada actividad ID $actId para campaña ID $id");
             $this->sendJson(['success' => true, 'data' => ['actividad_id' => $actId]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -162,7 +180,7 @@ class CampanaController {
             AuditLogger::log('alta', "Registrado contacto ID $contId para campaña ID $id");
             $this->sendJson(['success' => true, 'data' => ['contacto_id' => $contId]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -185,7 +203,7 @@ class CampanaController {
             AuditLogger::log('alta', "Agregado objetivo ID $objId a campaña ID $id");
             $this->sendJson(['success' => true, 'data' => ['id' => $objId]]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -212,7 +230,7 @@ class CampanaController {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo actualizar el objetivo.'], 500);
             }
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -227,7 +245,7 @@ class CampanaController {
                 $this->sendJson(['success' => false, 'error' => 'No se pudo eliminar el objetivo.'], 404);
             }
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -237,19 +255,19 @@ class CampanaController {
             $metrics = $this->repository->obtenerMétricasDashboard($id);
             $this->sendJson(['success' => true, 'data' => $metrics]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
     public function comparar(int $id): void {
         $this->enforceAuth();
-        $prevId = isset($_GET['prev_id']) ? (int)$_GET['prev_id'] : null;
+        $prevId = !empty($_GET['prev_id']) ? (int)$_GET['prev_id'] : null;
 
         try {
             $comparativa = $this->repository->obtenerComparativa($id, $prevId);
             $this->sendJson(['success' => true, 'data' => $comparativa]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
@@ -278,12 +296,11 @@ class CampanaController {
 
             // Gather campaign info and metrics
             $campana = $this->repository->obtenerDetalle($id);
-            $metrics = $this->repository->obtenerMétricasDashboard($id);
-
             if (!$campana) {
                 $this->sendJson(['success' => false, 'error' => 'Campaña no encontrada.'], 404);
                 return;
             }
+            $metrics = $this->repository->obtenerMétricasDashboard($id);
 
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
@@ -340,7 +357,7 @@ class CampanaController {
 
             $this->sendJson(['success' => true, 'analysis' => $simulatedAnalysis]);
         } catch (\Throwable $e) {
-            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 500);
+            $this->handleException($e);
         }
     }
 
