@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { basePath, apiBase } from '../config.js';
+import { escapeHtml, clampPercent } from '../utils/escape.js';
 
 let currentView = 'list'; // 'list' | 'editor' | 'stats' | 'offline' | 'import'
 let allSurveys = [];
@@ -936,7 +937,7 @@ async function loadSurveyStats() {
             loading.style.display = 'none';
             content.style.display = 'flex';
         } else {
-            loading.innerHTML = `<p style="color: var(--danger);">${json.error || 'Ocurrió un error al cargar los resultados.'}</p>`;
+            loading.innerHTML = `<p style="color: var(--danger);">${escapeHtml(json.error || 'Ocurrió un error al cargar los resultados.')}</p>`;
         }
     } catch (err) {
         console.error(err);
@@ -964,16 +965,17 @@ function renderQuestionsStats(preguntas, totalRespuestas) {
         if (['unica', 'multiple', 'si_no', 'ranking'].includes(p.tipo)) {
             // Options lists
             if (p.datos && p.datos.length > 0) {
-                const maxQty = Math.max(...p.datos.map(d => d.cantidad), 1);
+                const maxQty = Math.max(...p.datos.map(d => Number(d.cantidad) || 0), 1);
                 innerContent = `
                     <div style="display: flex; flex-direction: column; gap: 10px;">
                         ${p.datos.map(d => {
-                            const ratio = ((d.cantidad / maxQty) * 100).toFixed(0);
+                            const qty = Number(d.cantidad) || 0;
+                            const ratio = clampPercent((qty / maxQty) * 100);
                             return `
                                 <div style="padding: 4px 0;">
                                     <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
-                                        <span style="font-weight: 500;">${d.label}</span>
-                                        <span style="color: var(--primary-light); font-weight: 600;">${d.cantidad} respuestas (${d.porcentaje}%)</span>
+                                        <span style="font-weight: 500;">${escapeHtml(d.label)}</span>
+                                        <span style="color: var(--primary-light); font-weight: 600;">${escapeHtml(qty)} respuestas (${escapeHtml(d.porcentaje ?? 0)}%)</span>
                                     </div>
                                     <div class="progress-bar-premium">
                                         <div class="progress-bar-fill" style="width: ${ratio}%; background: var(--primary);"></div>
@@ -989,25 +991,22 @@ function renderQuestionsStats(preguntas, totalRespuestas) {
         } else if (['escala', 'estrellas', 'nps'].includes(p.tipo)) {
             // Average card & distribution details
             const data = p.datos || {};
-            const avgVal = data.promedio || 0;
+            const avgVal = Number(data.promedio ?? 0);
+            const safeAvg = Number.isFinite(avgVal) ? avgVal : 0;
             const maxVal = p.tipo === 'estrellas' ? 5 : 10;
-            const pctAvg = ((avgVal / maxVal) * 100).toFixed(0);
-
-            let typeLabel = p.tipo.toUpperCase();
-            if (p.tipo === 'estrellas') typeLabel = 'Estrellas 1-5';
-            else if (p.tipo === 'escala') typeLabel = 'Escala 1-10';
+            const pctAvg = clampPercent((safeAvg / maxVal) * 100);
 
             innerContent = `
                 <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px; align-items: center;">
                     <div style="text-align: center; padding: 16px; background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.15); border-radius: 8px;">
                         <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">Promedio General</div>
-                        <div style="font-size: 40px; font-weight: 800; font-family: 'Outfit'; color: var(--primary-light);">${avgVal}</div>
-                        <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">Máximo de la escala: ${maxVal}</div>
+                        <div style="font-size: 40px; font-weight: 800; font-family: 'Outfit'; color: var(--primary-light);">${escapeHtml(safeAvg)}</div>
+                        <div style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;">Máximo de la escala: ${escapeHtml(maxVal)}</div>
                     </div>
                     <div style="display:flex; flex-direction:column; gap:10px;">
                         <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-secondary);">
                             <span>Desempeño Promedio (${pctAvg}%)</span>
-                            <span>Mín: ${data.minimo || 0} | Máx: ${data.maximo || 0}</span>
+                            <span>Mín: ${escapeHtml(data.minimo ?? 0)} | Máx: ${escapeHtml(data.maximo ?? 0)}</span>
                         </div>
                         <div class="progress-bar-premium" style="height: 12px;">
                             <div class="progress-bar-fill" style="width: ${pctAvg}%; background: linear-gradient(90deg, var(--primary), var(--accent));"></div>
@@ -1025,10 +1024,10 @@ function renderQuestionsStats(preguntas, totalRespuestas) {
                     <div style="display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; padding-right: 6px;">
                         ${p.datos.map(d => `
                             <div style="padding: 10px 12px; background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 6px;">
-                                <p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-primary);">"${d.respuesta_texto}"</p>
+                                <p style="margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-primary);">"${escapeHtml(d.respuesta_texto)}"</p>
                                 <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 6px;">
-                                    <span>${d.nombre || 'Anónimo'}</span>
-                                    <span>${d.created_at}</span>
+                                    <span>${escapeHtml(d.nombre || 'Anónimo')}</span>
+                                    <span>${escapeHtml(d.created_at)}</span>
                                 </div>
                             </div>
                         `).join('')}
@@ -1042,10 +1041,10 @@ function renderQuestionsStats(preguntas, totalRespuestas) {
         qDiv.innerHTML = `
             <div style="display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 8px; align-items: center;">
                 <h4 style="margin: 0; font-family: 'Outfit'; font-size: 16px; font-weight: 600; color: var(--text-primary);">
-                    ${idx + 1}. ${p.pregunta}
+                    ${idx + 1}. ${escapeHtml(p.pregunta)}
                 </h4>
                 <span style="font-size: 11px; text-transform: uppercase; background: rgba(255,255,255,0.05); color: var(--text-secondary); padding: 2px 6px; border-radius: 4px;">
-                    ${p.tipo}
+                    ${escapeHtml(p.tipo)}
                 </span>
             </div>
             ${innerContent}
@@ -1081,6 +1080,8 @@ async function handleIAAnalysis() {
 
         if (json.success && json.analysis) {
             const analysis = json.analysis;
+            const alertas = Array.isArray(analysis.alertas) ? analysis.alertas : [];
+            const oportunidades = Array.isArray(analysis.oportunidades) ? analysis.oportunidades : [];
             window.Swal.fire({
                 title: `<span style="font-family:'Outfit'; display:flex; align-items:center; gap:8px; font-size:22px;"><i data-lucide="sparkles" style="color:var(--primary);"></i> Informe de Inteligencia Electoral</span>`,
                 width: '700px',
@@ -1092,14 +1093,14 @@ async function handleIAAnalysis() {
                         <!-- Resumen Ejecutivo -->
                         <div class="glass-card" style="padding: 16px; background: rgba(139,92,246,0.06); border: 1px solid rgba(139,92,246,0.15);">
                             <h4 style="margin:0 0 8px 0; color:#8b5cf6; font-family:'Outfit'; font-size:14px; text-transform:uppercase; letter-spacing:0.05em;">Resumen Ejecutivo</h4>
-                            <p style="margin:0; font-size:13px; line-height:1.6; color:var(--text-primary); white-space:pre-wrap;">${analysis.resumen}</p>
+                            <p style="margin:0; font-size:13px; line-height:1.6; color:var(--text-primary); white-space:pre-wrap;">${escapeHtml(analysis.resumen)}</p>
                         </div>
 
                         <!-- Alertas Rojas -->
                         <div class="glass-card" style="padding: 16px; background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.15);">
                             <h4 style="margin:0 0 10px 0; color:var(--danger); font-family:'Outfit'; font-size:14px; text-transform:uppercase; letter-spacing:0.05em;">Alertas y Flaquezas Detectadas</h4>
                             <ul style="margin:0; padding-left:18px; font-size:13px; color:var(--text-primary); display:flex; flex-direction:column; gap:6px;">
-                                ${analysis.alertas.map(a => `<li>${a}</li>`).join('')}
+                                ${alertas.map(a => `<li>${escapeHtml(a)}</li>`).join('')}
                             </ul>
                         </div>
 
@@ -1107,7 +1108,7 @@ async function handleIAAnalysis() {
                         <div class="glass-card" style="padding: 16px; background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.15);">
                             <h4 style="margin:0 0 10px 0; color:var(--success); font-family:'Outfit'; font-size:14px; text-transform:uppercase; letter-spacing:0.05em;">Oportunidades de Campaña</h4>
                             <ul style="margin:0; padding-left:18px; font-size:13px; color:var(--text-primary); display:flex; flex-direction:column; gap:6px;">
-                                ${analysis.oportunidades.map(o => `<li>${o}</li>`).join('')}
+                                ${oportunidades.map(o => `<li>${escapeHtml(o)}</li>`).join('')}
                             </ul>
                         </div>
                     </div>

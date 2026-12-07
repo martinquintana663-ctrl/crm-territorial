@@ -6,6 +6,7 @@ use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
 use Exception;
 
 class CampanaController {
@@ -284,62 +285,19 @@ class CampanaController {
                 return;
             }
 
-            // Compile stats context for Gemini prompt
-            $context = "Campaña: {$campana['nombre']}\n";
-            $context .= "Estado: {$campana['estado']}\n";
-            $context .= "Total Contactos: {$metrics['total_contactos']}\n\n";
-
-            $context .= "Objetivos:\n";
-            foreach ($campana['objetivos'] as $o) {
-                $pct = $o['meta_numerica'] > 0 ? round(($o['avance_numerico'] / $o['meta_numerica']) * 100, 1) : 0;
-                $context .= " - {$o['nombre']} ({$o['tipo']}): Meta {$o['meta_numerica']}, Logrado {$o['avance_numerico']} (${pct}%). Estado: {$o['estado']}\n";
-            }
-
-            $context .= "\nDistribución de Votos Comprometidos:\n";
-            foreach ($metrics['votos_comprometidos'] as $v) {
-                $context .= " - {$v['voto_comprometido']}: {$v['cantidad']}\n";
-            }
-
-            $context .= "\nCobertura Territorial por Barrio (Contactos):\n";
-            foreach ($metrics['distribucion_barrios'] as $b) {
-                $context .= " - Barrio {$b['barrio_nombre']}: {$b['total_alcanzados']} alcanzados\n";
-            }
-
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
             if (!empty($apiKey)) {
-                $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
-                
-                $prompt = "Sos un estratega político experto de alto nivel. Vas a analizar los datos de la campaña política actual y a retornar un informe estratégico detallado estrictamente como objeto JSON.
-Tu respuesta debe ser un objeto JSON válido que contenga cuatro claves:
-1. 'resumen': Un párrafo largo que sirva de Resumen Ejecutivo con análisis de avance de objetivos y votos comprometidos.
-2. 'alertas': Un array de strings con alertas de desvíos, barrios desatendidos, u objetivos con bajo rendimiento.
-3. 'oportunidades': Un array de strings con zonas o demografías clave para potenciar o concentrar esfuerzos.
-4. 'recomendaciones': Un array de strings con planes de acción tácticos inmediatos (ej. 'reforzar timbreo', 'reasignar militantes').
-
-Hablá en español con modismos argentinos/rioplatenses sutiles (hablale de 'vos' al coordinador administrador). No agregues formato Markdown ni bloques de código, devolvé sólamente el objeto JSON plano para poder parsearlo directamente.
-
-Datos de la campaña:\n" . $context;
-
-                $postData = [
-                    'contents' => [
-                        [
-                            'parts' => [
-                                ['text' => $prompt]
-                            ]
-                        ]
-                    ],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json'
-                    ]
-                ];
+                $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+                $postData = GeminiPromptBuilder::buildCampaignAnalysisPayload($campana, $metrics);
 
                 $ch = curl_init($url);
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_POST, true);
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData));
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData, JSON_UNESCAPED_UNICODE));
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                    'Content-Type: application/json'
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
                 ]);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 12);
                 
@@ -348,10 +306,13 @@ Datos de la campaña:\n" . $context;
                 curl_close($ch);
 
                 if ($httpCode === 200) {
-                    $resDecoded = json_decode($response, true);
+                    $resDecoded = json_decode((string) $response, true);
                     $aiText = $resDecoded['candidates'][0]['content']['parts'][0]['text'] ?? '';
-                    $parsed = json_decode(trim($aiText), true);
-                    if ($parsed && isset($parsed['resumen'], $parsed['alertas'], $parsed['oportunidades'], $parsed['recomendaciones'])) {
+                    $parsed = GeminiPromptBuilder::normalizeAnalysisResponse(
+                        json_decode(trim((string) $aiText), true),
+                        ['alertas', 'oportunidades', 'recomendaciones']
+                    );
+                    if ($parsed !== null) {
                         $this->sendJson(['success' => true, 'analysis' => $parsed]);
                         return;
                     }

@@ -6,6 +6,7 @@ use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\AI\GeminiPromptBuilder;
 use Exception;
 
 class EncuestaController {
@@ -348,62 +349,19 @@ class EncuestaController {
                 return;
             }
 
-            // Compile stats context for Gemini prompt
-            $context = "Encuesta: {$stats['encuesta']['titulo']}\n";
-            $context .= "Respuestas totales: $totalRespuestas\n\n";
-            foreach ($stats['preguntas'] as $p) {
-                $context .= "Pregunta: {$p['pregunta']} (Tipo: {$p['tipo']})\n";
-                if ($p['tipo'] === 'texto') {
-                    $context .= "Respuestas escritas recientemente:\n";
-                    foreach ($p['datos'] as $d) {
-                        $context .= " - \"{$d['respuesta_texto']}\"\n";
-                    }
-                } elseif (is_array($p['datos'])) {
-                    if (isset($p['datos']['promedio'])) {
-                        $context .= " Promedio: {$p['datos']['promedio']}, Mín: {$p['datos']['minimo']}, Máx: {$p['datos']['maximo']}\n";
-                    } else {
-                        foreach ($p['datos'] as $d) {
-                            $context .= " - {$d['label']}: {$d['cantidad']} ({$d['porcentaje']}%)\n";
-                        }
-                    }
-                }
-                $context .= "\n";
-            }
-
             $apiKey = $orgApiKey ?: Config::get('GEMINI_API_KEY');
 
             if (!empty($apiKey)) {
-                $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
-                
-                $prompt = "Sos un analista político y electoral experto. Vas a analizar los resultados de la encuesta detallada a continuación y a retornar un análisis estructurado estrictamente como JSON.
-Tu respuesta debe ser un objeto JSON válido que contenga tres claves:
-1. 'resumen': Un párrafo largo que sea un Resumen Ejecutivo profundo con conclusiones estratégicas de la intención de voto o problemáticas.
-2. 'alertas': Un array de strings con alertas rojas sobre caídas, preocupaciones de la población o flaquezas del candidato.
-3. 'oportunidades': Un array de strings con oportunidades electorales o focos demográficos clave.
-
-Hablá en español con modismos argentinos/rioplatenses sutiles (hablale de 'vos' al usuario administrador). No agregues formato Markdown ni bloques de código, devolvé sólamente el objeto JSON plano para poder parsearlo directamente.
-
-Resultados de la encuesta:\n" . $context;
-
-                $postData = [
-                    'contents' => [
-                        [
-                            'parts' => [
-                                ['text' => $prompt]
-                            ]
-                        ]
-                    ],
-                    'generationConfig' => [
-                        'responseMimeType' => 'application/json'
-                    ]
-                ];
+                $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+                $postData = GeminiPromptBuilder::buildSurveyAnalysisPayload($stats);
 
                 $ch = curl_init($url);
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_POST, true);
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData));
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData, JSON_UNESCAPED_UNICODE));
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                    'Content-Type: application/json'
+                    'Content-Type: application/json',
+                    'x-goog-api-key: ' . $apiKey,
                 ]);
                 curl_setopt($ch, CURLOPT_TIMEOUT, 12);
                 
@@ -412,10 +370,13 @@ Resultados de la encuesta:\n" . $context;
                 curl_close($ch);
 
                 if ($httpCode === 200) {
-                    $resDecoded = json_decode($response, true);
+                    $resDecoded = json_decode((string) $response, true);
                     $aiText = $resDecoded['candidates'][0]['content']['parts'][0]['text'] ?? '';
-                    $parsed = json_decode(trim($aiText), true);
-                    if ($parsed && isset($parsed['resumen'], $parsed['alertas'], $parsed['oportunidades'])) {
+                    $parsed = GeminiPromptBuilder::normalizeAnalysisResponse(
+                        json_decode(trim((string) $aiText), true),
+                        ['alertas', 'oportunidades']
+                    );
+                    if ($parsed !== null) {
                         $this->sendJson(['success' => true, 'analysis' => $parsed]);
                         return;
                     }
