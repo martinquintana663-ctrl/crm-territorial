@@ -18,7 +18,7 @@ export async function render(container) {
     }
 
     await Promise.all([
-        ensureStylesheet('components.css?v=4'),
+        ensureStylesheet('components.css?v=5'),
         ensureStylesheet('views.css?v=7')
     ]);
 
@@ -62,14 +62,23 @@ export async function render(container) {
                                 <input 
                                     type="password" 
                                     id="password" 
-                                    class="form-input" 
-                                    placeholder="�?��?��?��?��?��?��?��?�" 
+                                    class="form-input has-toggle" 
+                                    placeholder="••••••••" 
                                     required 
                                     autocomplete="current-password"
                                 >
                                 <span class="input-icon">
                                     <i data-lucide="lock"></i>
                                 </span>
+                                <button
+                                    type="button"
+                                    id="toggle-password"
+                                    class="input-toggle-btn"
+                                    aria-label="Mostrar contraseña"
+                                    title="Mostrar contraseña"
+                                >
+                                    <i data-lucide="eye"></i>
+                                </button>
                             </div>
                         </div>
 
@@ -99,6 +108,25 @@ export async function render(container) {
     // Attach submit listener
     const form = document.getElementById('login-form');
     const submitBtn = document.getElementById('login-submit');
+    const passwordInput = document.getElementById('password');
+    const togglePasswordBtn = document.getElementById('toggle-password');
+
+    if (togglePasswordBtn && passwordInput) {
+        togglePasswordBtn.addEventListener('click', () => {
+            const isHidden = passwordInput.type === 'password';
+            passwordInput.type = isHidden ? 'text' : 'password';
+            const label = isHidden ? 'Ocultar contraseña' : 'Mostrar contraseña';
+            togglePasswordBtn.setAttribute('aria-label', label);
+            togglePasswordBtn.setAttribute('title', label);
+            togglePasswordBtn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}"></i>`;
+            if (window.lucide) {
+                window.lucide.createIcons({
+                    attrs: { style: 'width: 18px; height: 18px;' },
+                    node: togglePasswordBtn
+                });
+            }
+        });
+    }
 
     form.addEventListener('submit', async e => {
         e.preventDefault();
