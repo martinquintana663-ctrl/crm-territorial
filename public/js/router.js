@@ -420,7 +420,7 @@ class Router {
 
                 if (data.success) {
                     if (data.csrf_token) store.setCsrfToken(data.csrf_token);
-                    toast.success('¡�?xito!', 'Tu contraseña ha sido actualizada.');
+                    toast.success('¡Éxito!', 'Tu contraseña ha sido actualizada.');
                     
                     // Update user state in store: set debe_cambiar_password = 0
                     const { user } = store.getState();

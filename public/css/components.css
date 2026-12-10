@@ -185,6 +185,31 @@
     color: var(--primary);
 }
 
+.form-input.has-toggle {
+    padding-right: 44px;
+}
+
+.input-toggle-btn {
+    position: absolute;
+    right: 12px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    transition: var(--transition-fast);
+}
+
+.input-toggle-btn:hover,
+.input-toggle-btn:focus-visible {
+    color: var(--primary);
+    outline: none;
+}
+
 /* Premium Buttons */
 .btn {
     display: inline-flex;
