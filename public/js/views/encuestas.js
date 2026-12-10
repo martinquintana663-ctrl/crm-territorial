@@ -32,17 +32,6 @@ export async function render(container) {
 
     if (window.lucide) window.lucide.createIcons({ node: container });
 
-            const data = await response.json();
-            if (data.success) {
-                toast.success('Sesión Cerrada', 'Hasta luego.');
-                store.clearUser();
-            }
-        } catch (err) {
-            console.error(err);
-            toast.error('Error', 'No se pudo cerrar la sesión.');
-        }
-    });
-
     // Go to default view
     currentView = 'list';
     renderSubView();
