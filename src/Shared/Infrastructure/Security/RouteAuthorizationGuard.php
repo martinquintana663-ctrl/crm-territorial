@@ -43,50 +43,50 @@ class RouteAuthorizationGuard
         'App\Modules\Auth\Infrastructure\AuthController::changePassword' => ['permission' => null],
 
         // B. Territory
-        'App\Modules\Territory\Infrastructure\TerritoryController::buscarBarrios' => ['permission' => 'personas.ver'],
-        'App\Modules\Territory\Infrastructure\TerritoryController::listarTodosBarrios' => ['any_permissions' => ['personas.ver', 'campanas.ver']],
-        'App\Modules\Territory\Infrastructure\TerritoryController::crearBarrio' => ['permission' => 'personas.crear'],
-        'App\Modules\Territory\Infrastructure\TerritoryController::listarDomicilios' => ['permission' => 'personas.ver'],
-        'App\Modules\Territory\Infrastructure\TerritoryController::crearDomicilio' => ['permission' => 'personas.crear'],
-        'App\Modules\Territory\Infrastructure\TerritoryController::obtenerGeolocalizados' => ['permission' => 'personas.ver', 'min_plan' => 2],
-        'App\Modules\Territory\Infrastructure\TerritoryController::obtenerEscuelas' => ['permission' => 'personas.ver', 'min_plan' => 2],
-        'App\Modules\Territory\Infrastructure\TerritoryController::listarTiposVisita' => ['permission' => 'personas.ver'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::buscarBarrios' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio', 'gestiones']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::listarTodosBarrios' => ['any_permissions' => ['personas.ver', 'campanas.ver'], 'any_modules' => ['personas', 'territorio', 'campanas']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::crearBarrio' => ['permission' => 'personas.crear', 'any_modules' => ['personas', 'territorio']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::listarDomicilios' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::crearDomicilio' => ['permission' => 'personas.crear', 'any_modules' => ['personas', 'territorio']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::obtenerGeolocalizados' => ['permission' => 'personas.ver', 'module' => 'territorio'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::obtenerEscuelas' => ['permission' => 'personas.ver', 'module' => 'territorio'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::listarTiposVisita' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio']],
 
         // C. Social — Personas, Punteros, Familias, Stats
-        'App\Modules\Social\Infrastructure\SocialController::listarPersonasSimple' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::listarPersonas' => ['any_permissions' => ['personas.ver', 'gestiones.ver', 'agenda.ver', 'campanas.ver']],
-        'App\Modules\Social\Infrastructure\SocialController::obtenerPersona' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::crearPersona' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::actualizarPersona' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::eliminarPersona' => ['permission' => 'personas.eliminar'],
-        'App\Modules\Social\Infrastructure\SocialController::listarPunteros' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::listarVotantesPuntero' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::actualizarRolPuntero' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::actualizarPunteroAsignado' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::crearFamilia' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::asociarMiembroFamilia' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::desasociarMiembroFamilia' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::obtenerTimeline' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::crearNotaPersona' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::crearVisitaPersona' => ['permission' => 'personas.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::listarEtiquetas' => ['permission' => 'personas.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasEscuelas' => ['permission' => null],
-        'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasDashboard' => ['permission' => null],
-        'App\Modules\Social\Infrastructure\SocialController::listarCircuitos' => ['permission' => 'personas.ver'],
+        'App\Modules\Social\Infrastructure\SocialController::listarPersonasSimple' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'gestiones', 'agenda', 'punteros']],
+        'App\Modules\Social\Infrastructure\SocialController::listarPersonas' => ['any_permissions' => ['personas.ver', 'gestiones.ver', 'agenda.ver', 'campanas.ver'], 'any_modules' => ['personas', 'gestiones', 'agenda', 'campanas', 'punteros']],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerPersona' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'punteros']],
+        'App\Modules\Social\Infrastructure\SocialController::crearPersona' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::actualizarPersona' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::eliminarPersona' => ['permission' => 'personas.eliminar', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::listarPunteros' => ['permission' => 'personas.ver', 'module' => 'punteros'],
+        'App\Modules\Social\Infrastructure\SocialController::listarVotantesPuntero' => ['permission' => 'personas.ver', 'module' => 'punteros'],
+        'App\Modules\Social\Infrastructure\SocialController::actualizarRolPuntero' => ['permission' => 'personas.crear', 'module' => 'punteros'],
+        'App\Modules\Social\Infrastructure\SocialController::actualizarPunteroAsignado' => ['permission' => 'personas.crear', 'module' => 'punteros'],
+        'App\Modules\Social\Infrastructure\SocialController::crearFamilia' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::asociarMiembroFamilia' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::desasociarMiembroFamilia' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerTimeline' => ['permission' => 'personas.ver', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::crearNotaPersona' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::crearVisitaPersona' => ['permission' => 'personas.crear', 'module' => 'personas'],
+        'App\Modules\Social\Infrastructure\SocialController::listarEtiquetas' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'punteros']],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasEscuelas' => ['permission' => null, 'module' => 'dashboard'],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasDashboard' => ['permission' => null, 'module' => 'dashboard'],
+        'App\Modules\Social\Infrastructure\SocialController::listarCircuitos' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio', 'campanas', 'dashboard']],
 
         // D. Social — Gestiones & Tipos de Gestión
-        'App\Modules\Social\Infrastructure\SocialController::listarGestionesPersona' => ['permission' => 'gestiones.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::crearGestionPersona' => ['permission' => 'gestiones.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::listarTodasGestiones' => ['permission' => 'gestiones.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::obtenerGestionDetalle' => ['permission' => 'gestiones.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::crearNotaGestion' => ['permission' => 'gestiones.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::subirArchivoGestion' => ['permission' => 'gestiones.crear'],
-        'App\Modules\Social\Infrastructure\SocialController::descargarArchivo' => ['permission' => 'gestiones.ver'],
-        'App\Modules\Social\Infrastructure\SocialController::actualizarEstadoGestion' => ['permission' => 'gestiones.estado'],
-        'App\Modules\Social\Infrastructure\SocialController::listarTiposGestion' => ['any_permissions' => ['gestiones.ver', 'personas.ver', 'configuracion.gestionar']],
-        'App\Modules\Social\Infrastructure\SocialController::crearTipoGestion' => ['permission' => 'configuracion.gestionar'],
-        'App\Modules\Social\Infrastructure\SocialController::actualizarTipoGestion' => ['permission' => 'configuracion.gestionar'],
-        'App\Modules\Social\Infrastructure\SocialController::eliminarTipoGestion' => ['permission' => 'configuracion.gestionar'],
+        'App\Modules\Social\Infrastructure\SocialController::listarGestionesPersona' => ['permission' => 'gestiones.ver', 'any_modules' => ['gestiones', 'personas']],
+        'App\Modules\Social\Infrastructure\SocialController::crearGestionPersona' => ['permission' => 'gestiones.crear', 'any_modules' => ['gestiones', 'personas']],
+        'App\Modules\Social\Infrastructure\SocialController::listarTodasGestiones' => ['permission' => 'gestiones.ver', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerGestionDetalle' => ['permission' => 'gestiones.ver', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::crearNotaGestion' => ['permission' => 'gestiones.crear', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::subirArchivoGestion' => ['permission' => 'gestiones.crear', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::descargarArchivo' => ['permission' => 'gestiones.ver', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::actualizarEstadoGestion' => ['permission' => 'gestiones.estado', 'module' => 'gestiones'],
+        'App\Modules\Social\Infrastructure\SocialController::listarTiposGestion' => ['any_permissions' => ['gestiones.ver', 'personas.ver', 'configuracion.gestionar'], 'any_modules' => ['gestiones', 'personas', 'configuracion']],
+        'App\Modules\Social\Infrastructure\SocialController::crearTipoGestion' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Social\Infrastructure\SocialController::actualizarTipoGestion' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Social\Infrastructure\SocialController::eliminarTipoGestion' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
 
         // E. Social — Importar Padrón (SuperAdmin only)
         'App\Modules\Social\Infrastructure\ImportarPadronController::iniciarImportacion' => ['superadmin_only' => true],
@@ -99,46 +99,46 @@ class RouteAuthorizationGuard
         'App\Modules\Social\Infrastructure\ChatIAController::getQuota' => ['permission' => null],
 
         // G. Encuestas (private)
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::listar' => ['permission' => 'encuestas.ver'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::crear' => ['permission' => 'encuestas.gestionar'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::obtener' => ['permission' => 'encuestas.ver'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::actualizar' => ['permission' => 'encuestas.gestionar'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::eliminar' => ['permission' => 'encuestas.gestionar'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::resultados' => ['permission' => 'encuestas.ver'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::listarImportadas' => ['permission' => 'encuestas.ver'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::importar' => ['permission' => 'encuestas.gestionar'],
-        'App\Modules\Encuestas\Infrastructure\EncuestaController::analizar' => ['all_permissions' => ['encuestas.ver', 'ia.usar']],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::listar' => ['permission' => 'encuestas.ver', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::crear' => ['permission' => 'encuestas.gestionar', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::obtener' => ['permission' => 'encuestas.ver', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::actualizar' => ['permission' => 'encuestas.gestionar', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::eliminar' => ['permission' => 'encuestas.gestionar', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::resultados' => ['permission' => 'encuestas.ver', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::listarImportadas' => ['permission' => 'encuestas.ver', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::importar' => ['permission' => 'encuestas.gestionar', 'module' => 'encuestas'],
+        'App\Modules\Encuestas\Infrastructure\EncuestaController::analizar' => ['all_permissions' => ['encuestas.ver', 'ia.usar'], 'module' => 'encuestas'],
 
         // H. Campañas
-        'App\Modules\Campanas\Infrastructure\CampanaController::listar' => ['permission' => 'campanas.ver'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::crear' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::obtener' => ['permission' => 'campanas.ver'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::actualizar' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::eliminar' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::registrarActividad' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::registrarContacto' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::dashboard' => ['permission' => 'campanas.ver'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::comparar' => ['permission' => 'campanas.ver'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::analizar' => ['all_permissions' => ['campanas.ver', 'ia.usar']],
-        'App\Modules\Campanas\Infrastructure\CampanaController::agregarObjetivo' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::actualizarObjetivo' => ['permission' => 'campanas.gestionar'],
-        'App\Modules\Campanas\Infrastructure\CampanaController::eliminarObjetivo' => ['permission' => 'campanas.gestionar'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::listar' => ['permission' => 'campanas.ver', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::crear' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::obtener' => ['permission' => 'campanas.ver', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::actualizar' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::eliminar' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::registrarActividad' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::registrarContacto' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::dashboard' => ['permission' => 'campanas.ver', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::comparar' => ['permission' => 'campanas.ver', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::analizar' => ['all_permissions' => ['campanas.ver', 'ia.usar'], 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::agregarObjetivo' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::actualizarObjetivo' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
+        'App\Modules\Campanas\Infrastructure\CampanaController::eliminarObjetivo' => ['permission' => 'campanas.gestionar', 'module' => 'campanas'],
 
         // I. Tenant — Usuarios, Sedes, Roles y Permisos
-        'App\Modules\Tenant\Infrastructure\TenantController::listarUsuarios' => ['permission' => 'usuarios.ver'],
-        'App\Modules\Tenant\Infrastructure\TenantController::listarSedes' => ['permission' => 'usuarios.ver'],
-        'App\Modules\Tenant\Infrastructure\TenantController::crearUsuario' => ['permission' => 'usuarios.crear'],
-        'App\Modules\Tenant\Infrastructure\TenantController::obtenerUsuario' => ['permission' => 'usuarios.ver'],
-        'App\Modules\Tenant\Infrastructure\TenantController::actualizarUsuario' => ['permission' => 'usuarios.crear'],
-        'App\Modules\Tenant\Infrastructure\TenantController::toggleEstadoUsuario' => ['permission' => 'usuarios.crear'],
-        'App\Modules\Tenant\Infrastructure\TenantController::resetPassword' => ['permission' => 'usuarios.crear'],
-        'App\Modules\Tenant\Infrastructure\TenantController::listarRoles' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::crearRol' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::obtenerRol' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::actualizarRol' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::eliminarRol' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::listarPermisos' => ['permission' => 'roles.gestionar'],
-        'App\Modules\Tenant\Infrastructure\TenantController::contarMiembrosRol' => ['permission' => 'roles.gestionar'],
+        'App\Modules\Tenant\Infrastructure\TenantController::listarUsuarios' => ['permission' => 'usuarios.ver', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::listarSedes' => ['permission' => 'usuarios.ver', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::crearUsuario' => ['permission' => 'usuarios.crear', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::obtenerUsuario' => ['permission' => 'usuarios.ver', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::actualizarUsuario' => ['permission' => 'usuarios.crear', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::toggleEstadoUsuario' => ['permission' => 'usuarios.crear', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::resetPassword' => ['permission' => 'usuarios.crear', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::listarRoles' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::crearRol' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::obtenerRol' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::actualizarRol' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::eliminarRol' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::listarPermisos' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Tenant\Infrastructure\TenantController::contarMiembrosRol' => ['permission' => 'roles.gestionar', 'module' => 'configuracion'],
 
         // J. SuperAdmin
         'App\Modules\Tenant\Infrastructure\SuperadminController::listarOrganizaciones' => ['superadmin_only' => true],
@@ -149,10 +149,10 @@ class RouteAuthorizationGuard
         'App\Modules\Tenant\Infrastructure\SuperadminController::resetUsuarioPassword' => ['superadmin_only' => true],
 
         // K. Agenda
-        'App\Modules\Agenda\Infrastructure\AgendaController::listarEventos' => ['permission' => 'agenda.ver'],
-        'App\Modules\Agenda\Infrastructure\AgendaController::crearEvento' => ['permission' => 'agenda.gestionar'],
-        'App\Modules\Agenda\Infrastructure\AgendaController::actualizarEvento' => ['permission' => 'agenda.gestionar'],
-        'App\Modules\Agenda\Infrastructure\AgendaController::eliminarEvento' => ['permission' => 'agenda.gestionar'],
+        'App\Modules\Agenda\Infrastructure\AgendaController::listarEventos' => ['permission' => 'agenda.ver', 'module' => 'agenda'],
+        'App\Modules\Agenda\Infrastructure\AgendaController::crearEvento' => ['permission' => 'agenda.gestionar', 'module' => 'agenda'],
+        'App\Modules\Agenda\Infrastructure\AgendaController::actualizarEvento' => ['permission' => 'agenda.gestionar', 'module' => 'agenda'],
+        'App\Modules\Agenda\Infrastructure\AgendaController::eliminarEvento' => ['permission' => 'agenda.gestionar', 'module' => 'agenda'],
     ];
 
     public static function isPublicAction(string $actionKey): bool
@@ -171,7 +171,8 @@ class RouteAuthorizationGuard
     public static function authorize(
         string $actionKey,
         ?array $currentUser,
-        ?callable $livePlanResolver = null
+        ?callable $livePlanResolver = null,
+        ?callable $liveModulesResolver = null
     ): array {
         if (self::isPublicAction($actionKey)) {
             return ['allowed' => true, 'status' => 200, 'error' => null];
@@ -226,6 +227,46 @@ class RouteAuthorizationGuard
             }
         }
 
+        $liveModules = null;
+        if ($liveModulesResolver !== null && (isset($policy['module']) || isset($policy['any_modules']))) {
+            $orgId = (int) ($currentUser['organizacion_id'] ?? 0);
+            $liveModules = $orgId > 0 ? $liveModulesResolver($orgId) : [];
+            if (!is_array($liveModules)) {
+                $liveModules = [];
+            }
+
+            if (isset($policy['module']) && is_string($policy['module'])) {
+                if (!in_array($policy['module'], $liveModules, true)) {
+                    return [
+                        'allowed' => false,
+                        'status' => 403,
+                        'error' => 'Esta sección no está habilitada en tu plan mensual.',
+                        'module_locked' => true,
+                        'required_module' => $policy['module'],
+                        'live_modules' => $liveModules,
+                    ];
+                }
+            } elseif (isset($policy['any_modules']) && is_array($policy['any_modules'])) {
+                $moduleMatched = false;
+                foreach ($policy['any_modules'] as $mod) {
+                    if (in_array($mod, $liveModules, true)) {
+                        $moduleMatched = true;
+                        break;
+                    }
+                }
+                if (!$moduleMatched) {
+                    return [
+                        'allowed' => false,
+                        'status' => 403,
+                        'error' => 'Esta sección no está habilitada en tu plan mensual.',
+                        'module_locked' => true,
+                        'required_module' => $policy['any_modules'][0] ?? null,
+                        'live_modules' => $liveModules,
+                    ];
+                }
+            }
+        }
+
         $userPermisos = is_array($currentUser['permisos'] ?? null) ? $currentUser['permisos'] : [];
 
         if (isset($policy['all_permissions']) && is_array($policy['all_permissions'])) {
@@ -266,6 +307,9 @@ class RouteAuthorizationGuard
         $result = ['allowed' => true, 'status' => 200, 'error' => null];
         if ($livePlanId !== null) {
             $result['live_plan_id'] = $livePlanId;
+        }
+        if ($liveModules !== null) {
+            $result['live_modules'] = $liveModules;
         }
         return $result;
     }

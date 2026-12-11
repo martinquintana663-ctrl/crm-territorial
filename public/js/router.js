@@ -4,23 +4,24 @@ import { store } from './store.js';
 import { toast } from './components/toast.js';
 import { renderSidebarMarkup, bindSidebarEvents, updateSidebarActive } from './components/sidebar.js';
 import { basePath, apiBase } from './config.js';
+import { getModuleMeta } from './utils/modules.js';
 
 const routes = {
     '/login': { view: 'login', title: 'Iniciar Sesión - CRM Territorial', requiresAuth: false, shell: 'none' },
     '/inicio': { view: 'inicio', title: 'Inicio - CRM Territorial', requiresAuth: true, shell: 'tenant' },
-    '/dashboard': { view: 'dashboard', title: 'Dashboard - CRM Territorial', requiresAuth: true, shell: 'tenant' },
-    '/territorio': { view: 'territorio', title: 'Gestión Territorial - CRM Territorial', requiresAuth: true, permission: 'personas.ver', plan: 2, shell: 'tenant' },
-    '/personas': { view: 'personas', title: 'Ficha del Ciudadano - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
-    '/gestiones': { view: 'gestiones', title: 'Gestión de Asistencia - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', shell: 'tenant' },
-    '/gestion-detalle': { view: 'gestion-detalle', title: 'Detalle de Gestión - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', shell: 'none' },
-    '/usuarios': { view: 'configuracion', title: 'Administración de Usuarios - CRM Territorial', requiresAuth: true, permission: 'usuarios.ver', shell: 'tenant' },
+    '/dashboard': { view: 'dashboard', title: 'Dashboard - CRM Territorial', requiresAuth: true, module: 'dashboard', shell: 'tenant' },
+    '/territorio': { view: 'territorio', title: 'Gestión Territorial - CRM Territorial', requiresAuth: true, permission: 'personas.ver', module: 'territorio', shell: 'tenant' },
+    '/personas': { view: 'personas', title: 'Ficha del Ciudadano - CRM Territorial', requiresAuth: true, permission: 'personas.ver', module: 'personas', shell: 'tenant' },
+    '/gestiones': { view: 'gestiones', title: 'Gestión de Asistencia - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', module: 'gestiones', shell: 'tenant' },
+    '/gestion-detalle': { view: 'gestion-detalle', title: 'Detalle de Gestión - CRM Territorial', requiresAuth: true, permission: 'gestiones.ver', module: 'gestiones', shell: 'none' },
+    '/usuarios': { view: 'configuracion', title: 'Administración de Usuarios - CRM Territorial', requiresAuth: true, permission: 'usuarios.ver', module: 'configuracion', shell: 'tenant' },
     '/habitantes': { view: 'habitantes', title: 'Importación de Padrón - CRM Territorial', requiresAuth: true, superadminOnly: true, shell: 'tenant' },
-    '/configuracion': { view: 'configuracion', title: 'Configuración - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
-    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true, permission: 'agenda.ver', shell: 'tenant' },
-    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'encuestas.ver', shell: 'tenant' },
-    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'campanas.ver', shell: 'tenant' },
-    '/punteros': { view: 'punteros', title: 'Punteros Políticos - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
-    '/puntero-detalle': { view: 'puntero-detalle', title: 'Detalle de Puntero - CRM Territorial', requiresAuth: true, permission: 'personas.ver', shell: 'tenant' },
+    '/configuracion': { view: 'configuracion', title: 'Configuración - CRM Territorial', requiresAuth: true, permission: 'personas.ver', module: 'configuracion', shell: 'tenant' },
+    '/agenda': { view: 'agenda', title: 'Agenda y Actividades - CRM Territorial', requiresAuth: true, permission: 'agenda.ver', module: 'agenda', shell: 'tenant' },
+    '/encuestas': { view: 'encuestas', title: 'Encuestas y Sondeos - CRM Territorial', requiresAuth: true, permission: 'encuestas.ver', module: 'encuestas', shell: 'tenant' },
+    '/campanas': { view: 'campanas', title: 'Gestión de Campañas - CRM Territorial', requiresAuth: true, permission: 'campanas.ver', module: 'campanas', shell: 'tenant' },
+    '/punteros': { view: 'punteros', title: 'Punteros Políticos - CRM Territorial', requiresAuth: true, permission: 'personas.ver', module: 'punteros', shell: 'tenant' },
+    '/puntero-detalle': { view: 'puntero-detalle', title: 'Detalle de Puntero - CRM Territorial', requiresAuth: true, permission: 'personas.ver', module: 'punteros', shell: 'tenant' },
     '/responder-encuesta': { view: 'responder-encuesta', title: 'Responder Encuesta - CRM Territorial', requiresAuth: false, shell: 'none' },
     '/superadmin': { view: 'superadmin', title: 'Superadministración - CRM Territorial', requiresAuth: true, superadminOnly: true, shell: 'superadmin' }
 };
@@ -146,9 +147,12 @@ class Router {
                     this.navigate('/inicio');
                     return;
                 }
-                // Check plan requirement
-                if (route.plan && (authState.user.plan_id ?? 1) < route.plan) {
-                    this.renderUpgradePrompt(route);
+                // Check modular plan requirement
+                const enabledModules = Array.isArray(authState.user.modulos_habilitados)
+                    ? authState.user.modulos_habilitados
+                    : null;
+                if (route.module && enabledModules !== null && !enabledModules.includes(route.module)) {
+                    this.renderModuleLocked(route);
                     return;
                 }
             }
@@ -451,37 +455,66 @@ class Router {
         }
     }
 
-    renderUpgradePrompt(route) {
-        this.resetShell();
-        document.title = 'Upgrade Requerido - CRM Territorial';
-        this.currentView = 'upgrade-prompt';
+    renderModuleLocked(route) {
+        const shellMode = route.shell ?? 'tenant';
+        const mountTarget = this.ensureShell(shellMode);
+        const mod = getModuleMeta(route.module);
+        const title = mod ? mod.title : 'Sección';
+        const shortDesc = mod ? mod.shortDesc : '';
+        const featuresHtml = mod && Array.isArray(mod.features)
+            ? mod.features.map(f => `
+                <li style="display:flex;align-items:flex-start;gap:10px;font-size:14px;color:var(--text-secondary);line-height:1.5;">
+                    <i data-lucide="check-circle-2" style="width:17px;height:17px;color:var(--primary);flex-shrink:0;margin-top:2px;"></i>
+                    <span>${f}</span>
+                </li>
+            `).join('')
+            : '';
 
-        const planNames = { 1: 'Starter', 2: 'Profesional', 3: 'Elite' };
-        const requiredPlan = planNames[route.plan] ?? `Plan ${route.plan}`;
+        document.title = `${title} - Sección Bloqueada`;
+        this.currentView = `locked:${route.view}`;
 
-        this.appRoot.innerHTML = `
-            <div style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px;">
-                <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);border-radius:50%;width:80px;height:80px;display:flex;align-items:center;justify-content:center;margin-bottom:24px;">
-                    <i data-lucide="lock" style="width:36px;height:36px;color:var(--warning);"></i>
+        if (shellMode !== 'none' && this.sidebarEl) {
+            updateSidebarActive(this.sidebarEl, route.view);
+        }
+
+        mountTarget.innerHTML = `
+            <main class="main-content" style="display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 60px);padding:32px 20px;">
+                <div class="glass-card" style="max-width:640px;width:100%;padding:36px 32px;text-align:center;">
+                    <div style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);border-radius:50%;width:76px;height:76px;display:flex;align-items:center;justify-content:center;margin:0 auto 20px;">
+                        <i data-lucide="lock" style="width:34px;height:34px;color:var(--warning);"></i>
+                    </div>
+                    <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(245,158,11,0.1);color:var(--warning);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:12px;">
+                        ${title}
+                    </div>
+                    <h1 style="font-family:'Outfit';font-size:26px;font-weight:700;margin-bottom:10px;color:var(--text-primary);">
+                        Esta sección no está habilitada en tu plan mensual
+                    </h1>
+                    <p style="color:var(--text-secondary);font-size:15px;line-height:1.6;margin-bottom:24px;">
+                        Si te interesa sumar esta sección a tu suscripción, <strong>comunicate con el programador</strong> para habilitarla en tu organización.
+                    </p>
+
+                    ${featuresHtml ? `
+                        <div style="text-align:left;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:12px;padding:20px 22px;margin-bottom:26px;">
+                            <div style="font-family:'Outfit';font-size:15px;font-weight:700;color:var(--text-primary);margin-bottom:4px;">
+                                ¿Qué podés hacer en ${title}?
+                            </div>
+                            ${shortDesc ? `<p style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">${shortDesc}</p>` : ''}
+                            <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px;">
+                                ${featuresHtml}
+                            </ul>
+                        </div>
+                    ` : ''}
+
+                    <div style="display:flex;justify-content:center;gap:12px;">
+                        <a href="/inicio" data-link class="btn btn-primary">
+                            <i data-lucide="home" style="width:16px;height:16px;"></i>
+                            <span>Volver al Inicio</span>
+                        </a>
+                    </div>
                 </div>
-                <h1 style="font-family:'Outfit';font-size:28px;font-weight:700;margin-bottom:10px;">Función no disponible en tu plan</h1>
-                <p style="color:var(--text-secondary);max-width:420px;line-height:1.6;margin-bottom:8px;">
-                    Esta sección requiere el plan <strong style="color:var(--warning);">${requiredPlan}</strong> o superior.
-                    Contactá al administrador de tu organización para actualizar tu suscripción.
-                </p>
-                <p style="color:var(--text-muted);font-size:13px;margin-bottom:28px;">
-                    Podés ver la comparativa de planes en <strong>Configuración → Avanzado</strong>.
-                </p>
-                <div style="display:flex;gap:12px;">
-                    <a href="/inicio" data-link class="btn btn-outline">Volver al Inicio</a>
-                    <a href="/configuracion" data-link class="btn btn-primary">
-                        <i data-lucide="sparkles" style="width:16px;height:16px;"></i>
-                        <span>Ver Planes</span>
-                    </a>
-                </div>
-            </div>
+            </main>
         `;
-        if (window.lucide) window.lucide.createIcons();
+        if (window.lucide) window.lucide.createIcons({ node: mountTarget });
     }
 
     renderNotFound() {

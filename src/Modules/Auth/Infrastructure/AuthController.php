@@ -4,9 +4,11 @@ namespace App\Modules\Auth\Infrastructure;
 
 use App\Modules\Tenant\Infrastructure\UserRepository;
 use App\Shared\Infrastructure\Config\Config;
+use App\Shared\Infrastructure\Database\PDOConnection;
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
 use App\Shared\Infrastructure\Security\CsrfGuard;
+use App\Shared\Infrastructure\Security\ModuleCatalog;
 use App\Shared\Infrastructure\Security\ProxyTrust;
 use App\Shared\Infrastructure\Security\RateLimiter;
 use App\Shared\Infrastructure\Security\SessionGuard;
@@ -82,6 +84,10 @@ class AuthController {
         }
         $csrfToken = CsrfGuard::rotateToken($_SESSION);
 
+        $modulosHabilitados = (int)$user['rol_id'] === 1
+            ? ModuleCatalog::ALL_MODULES
+            : ModuleCatalog::fetchLiveModules(PDOConnection::getConnection(), (int)$user['organizacion_id']);
+
         // Session Setup
         $_SESSION['user'] = [
             'id' => $user['id'],
@@ -96,6 +102,7 @@ class AuthController {
             'sede_nombre' => $user['sede_nombre'],
             'debe_cambiar_password' => (int)$user['debe_cambiar_password'],
             'plan_id' => (int)($user['plan_id'] ?? 1),
+            'modulos_habilitados' => $modulosHabilitados,
             'permisos' => $user['permisos'],
             'session_version' => (int)($user['session_version'] ?? 1),
         ];
@@ -120,6 +127,7 @@ class AuthController {
                 'sede' => $user['sede_nombre'],
                 'debe_cambiar_password' => (int)$user['debe_cambiar_password'],
                 'plan_id' => (int)($user['plan_id'] ?? 1),
+                'modulos_habilitados' => $modulosHabilitados,
                 'permisos' => $user['permisos']
             ]
         ]);
@@ -150,6 +158,13 @@ class AuthController {
         }
 
         $csrfToken = CsrfGuard::getOrCreateToken($_SESSION);
+        $liveModules = (int)$currentUser['rol_id'] === 1
+            ? ModuleCatalog::ALL_MODULES
+            : ModuleCatalog::fetchLiveModules(PDOConnection::getConnection(), (int)($currentUser['organizacion_id'] ?? 0));
+
+        if (isset($_SESSION['user'])) {
+            $_SESSION['user']['modulos_habilitados'] = $liveModules;
+        }
 
         $this->sendJson([
             'success' => true,
@@ -166,6 +181,7 @@ class AuthController {
                 'sede' => $currentUser['sede_nombre'],
                 'debe_cambiar_password' => (int)$currentUser['debe_cambiar_password'],
                 'plan_id' => (int)($currentUser['plan_id'] ?? 1),
+                'modulos_habilitados' => $liveModules,
                 'permisos' => $currentUser['permisos']
             ]
         ]);

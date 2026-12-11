@@ -75,22 +75,38 @@ class RouteAuthorizationGuardTest extends TestCase
             'permisos' => ['personas.ver'],
         ];
 
-        $starterResolver = static fn (int $orgId): int => 1;
-        $proResolver = static fn (int $orgId): int => 2;
+        $withoutTerritorio = static fn (int $orgId): array => ['personas', 'dashboard'];
+        $withTerritorio = static fn (int $orgId): array => ['personas', 'territorio'];
 
         foreach ([
             'App\\Modules\\Territory\\Infrastructure\\TerritoryController::obtenerGeolocalizados',
             'App\\Modules\\Territory\\Infrastructure\\TerritoryController::obtenerEscuelas',
         ] as $action) {
-            $denied = RouteAuthorizationGuard::authorize($action, $user, $starterResolver);
+            $denied = RouteAuthorizationGuard::authorize($action, $user, null, $withoutTerritorio);
             $this->assertFalse($denied['allowed']);
             $this->assertSame(403, $denied['status']);
-            $this->assertSame(2, $denied['required_plan']);
+            $this->assertTrue($denied['module_locked']);
+            $this->assertSame('territorio', $denied['required_module']);
 
-            $allowed = RouteAuthorizationGuard::authorize($action, $user, $proResolver);
+            $allowed = RouteAuthorizationGuard::authorize($action, $user, null, $withTerritorio);
             $this->assertTrue($allowed['allowed']);
-            $this->assertSame(2, $allowed['live_plan_id']);
+            $this->assertSame(['personas', 'territorio'], $allowed['live_modules']);
         }
+    }
+
+    public function test_module_catalog_validates_strict_allowlist_and_parses_safely(): void
+    {
+        $this->assertSame(
+            \App\Shared\Infrastructure\Security\ModuleCatalog::ALL_MODULES,
+            \App\Shared\Infrastructure\Security\ModuleCatalog::parseModules(null)
+        );
+        $this->assertSame([], \App\Shared\Infrastructure\Security\ModuleCatalog::parseModules('{invalid-json'));
+        $this->assertSame(
+            ['agenda', 'encuestas'],
+            \App\Shared\Infrastructure\Security\ModuleCatalog::parseModules('["agenda","hacked","encuestas","agenda"]')
+        );
+        $this->assertNull(\App\Shared\Infrastructure\Security\ModuleCatalog::validateModules(['agenda', 'unknown_module']));
+        $this->assertSame(['agenda', 'campanas'], \App\Shared\Infrastructure\Security\ModuleCatalog::validateModules(['agenda', 'campanas', 'agenda']));
     }
 
     public function test_importar_padron_and_superadmin_routes_require_rol_id_1(): void
