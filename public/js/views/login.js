@@ -21,7 +21,7 @@ export async function render(container) {
   }
 
   await Promise.all([
-    ensureStylesheet("components.css?v=5"),
+    ensureStylesheet("components.css?v=6"),
     ensureStylesheet("views.css?v=7"),
   ]);
 
@@ -86,7 +86,7 @@ export async function render(container) {
                         </div>
 
                         <button type="submit" id="login-submit" class="btn btn-primary btn-block ripple-btn">
-                            <span>Ingresar al Sistema aaaaa</span>
+                            <span>Ingresar al Sistema</span>
                             <i data-lucide="log-in"></i>
                         </button>
                     </form>

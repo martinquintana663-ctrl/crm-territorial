@@ -59,7 +59,7 @@ export async function render(container) {
     }
 
     await Promise.all([
-        ensureStylesheet('components.css?v=4'),
+        ensureStylesheet('components.css?v=6'),
         ensureStylesheet('views.css?v=7')
     ]);
 
