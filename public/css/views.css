@@ -294,7 +294,7 @@
     flex-grow: 1;
 }
 
-.sidebar-nav-link {
+.sidebar .sidebar-nav-link {
     justify-content: flex-start;
     color: var(--text-secondary);
 }

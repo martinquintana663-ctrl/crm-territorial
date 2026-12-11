@@ -928,7 +928,7 @@ export async function render(container) {
             const json = await res.json();
 
             if (json.success && json.data) {
-                allRoles = json.data;
+                allRoles = json.data.filter(r => parseInt(r.id, 10) !== 1);
                 if (rolesPagination) rolesPagination.reset();
                 renderRolesTable(allRoles);
             } else {

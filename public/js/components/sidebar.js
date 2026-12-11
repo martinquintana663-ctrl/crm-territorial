@@ -24,6 +24,7 @@ const SUPERADMIN_NAV_ITEMS = [
 
 const VIEW_TO_NAV_HREF = {
     'puntero-detalle': '/punteros',
+    'gestion-detalle': '/gestiones',
     'usuarios': '/configuracion'
 };
 
