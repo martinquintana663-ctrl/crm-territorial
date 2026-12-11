@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -52,7 +53,7 @@ export async function render(container) {
                         </div>
 
                         <!-- Días de la semana -->
-                        <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 600; font-size: 11px; text-transform: uppercase; color: var(--text-muted); padding-bottom: 8px; border-bottom: 1px solid var(--border-color); gap: 8px;">
+                        <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font-weight: 600; font-size: 11px; text-transform: uppercase; color: var(--text-muted); padding-bottom: 8px; border-bottom: 1px solid var(--border-color); gap: 8px;">
                             <div>Lun</div>
                             <div>Mar</div>
                             <div>Mié</div>
@@ -63,7 +64,7 @@ export async function render(container) {
                         </div>
 
                         <!-- Grilla de días -->
-                        <div id="calendar-days-grid" style="display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 1fr); flex-grow: 1; gap: 8px; margin-top: 8px;">
+                        <div id="calendar-days-grid" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, 114px); flex-grow: 1; gap: 8px; margin-top: 8px;">
                             <!-- Días inyectados dinámicamente -->
                         </div>
                     </div>
@@ -244,22 +245,21 @@ export async function render(container) {
         div.style.padding = '8px';
         div.style.display = 'flex';
         div.style.flexDirection = 'column';
-        div.style.minHeight = '80px';
+        div.style.minWidth = '0';
+        div.style.height = '100%';
+        div.style.overflow = 'hidden';
+        div.style.boxSizing = 'border-box';
         div.style.cursor = 'pointer';
         div.style.transition = 'all 0.2s ease';
         div.style.opacity = isCurrentMonth ? '1' : '0.4';
 
-        // Hover animations
-        div.addEventListener('mouseenter', () => {
-            div.style.borderColor = isToday ? 'var(--primary)' : 'rgba(255,255,255,0.15)';
-            div.style.background = isToday ? 'rgba(59, 130, 246, 0.12)' : 'rgba(255, 255, 255, 0.03)';
-        });
-        div.addEventListener('mouseleave', () => {
-            div.style.borderColor = isToday ? 'var(--primary)' : 'rgba(255, 255, 255, 0.03)';
-            div.style.background = isToday 
-                ? 'rgba(59, 130, 246, 0.08)' 
-                : (isCurrentMonth ? 'rgba(255, 255, 255, 0.01)' : 'rgba(0, 0, 0, 0.15)');
-        });
+        // Day header (number + quick add button)
+        const dayHeader = document.createElement('div');
+        dayHeader.style.display = 'flex';
+        dayHeader.style.alignItems = 'center';
+        dayHeader.style.justifyContent = 'space-between';
+        dayHeader.style.marginBottom = '4px';
+        dayHeader.style.flexShrink = '0';
 
         // Day label
         const dayLabel = document.createElement('span');
@@ -267,14 +267,38 @@ export async function render(container) {
         dayLabel.style.fontSize = '12px';
         dayLabel.style.fontWeight = isToday ? '700' : '500';
         dayLabel.style.color = isToday ? 'var(--primary-light)' : (isCurrentMonth ? 'var(--text-primary)' : 'var(--text-muted)');
-        dayLabel.style.marginBottom = '6px';
-        dayLabel.style.alignSelf = 'flex-start';
         if (isToday) {
             dayLabel.style.background = 'var(--primary-soft)';
             dayLabel.style.padding = '2px 6px';
             dayLabel.style.borderRadius = '4px';
         }
-        div.appendChild(dayLabel);
+        dayHeader.appendChild(dayLabel);
+
+        const quickAddBtn = document.createElement('button');
+        quickAddBtn.type = 'button';
+        quickAddBtn.title = 'Agendar evento este día';
+        quickAddBtn.innerHTML = '+';
+        quickAddBtn.style.cssText = 'width:18px;height:18px;border-radius:4px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:var(--text-secondary);font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity 0.15s ease, background 0.15s ease;padding:0;';
+        quickAddBtn.addEventListener('click', (evt) => {
+            evt.stopPropagation();
+            handleOpenEventModal(null, `${dateStr}T10:00`);
+        });
+        dayHeader.appendChild(quickAddBtn);
+        div.appendChild(dayHeader);
+
+        // Hover animations
+        div.addEventListener('mouseenter', () => {
+            div.style.borderColor = isToday ? 'var(--primary)' : 'rgba(255,255,255,0.15)';
+            div.style.background = isToday ? 'rgba(59, 130, 246, 0.12)' : 'rgba(255, 255, 255, 0.03)';
+            quickAddBtn.style.opacity = '1';
+        });
+        div.addEventListener('mouseleave', () => {
+            div.style.borderColor = isToday ? 'var(--primary)' : 'rgba(255, 255, 255, 0.03)';
+            div.style.background = isToday 
+                ? 'rgba(59, 130, 246, 0.08)' 
+                : (isCurrentMonth ? 'rgba(255, 255, 255, 0.01)' : 'rgba(0, 0, 0, 0.15)');
+            quickAddBtn.style.opacity = '0';
+        });
 
         // Filter events for this day
         const dayEvents = events.filter(e => {
@@ -288,39 +312,16 @@ export async function render(container) {
         const eventsContainer = document.createElement('div');
         eventsContainer.style.display = 'flex';
         eventsContainer.style.flexDirection = 'column';
-        eventsContainer.style.gap = '4px';
+        eventsContainer.style.gap = '3px';
         eventsContainer.style.flexGrow = '1';
+        eventsContainer.style.minWidth = '0';
+        eventsContainer.style.width = '100%';
         eventsContainer.style.overflow = 'hidden';
 
-        dayEvents.slice(0, 3).forEach(e => {
+        dayEvents.slice(0, 2).forEach(e => {
+            const meta = getEventTypeMeta(e.tipo);
             const eventBadge = document.createElement('div');
-            eventBadge.style.fontSize = '10px';
-            eventBadge.style.padding = '2px 6px';
-            eventBadge.style.borderRadius = '3px';
-            eventBadge.style.whiteSpace = 'nowrap';
-            eventBadge.style.textOverflow = 'ellipsis';
-            eventBadge.style.overflow = 'hidden';
-            eventBadge.style.fontWeight = '600';
-            eventBadge.style.maxWidth = '100%';
-
-            let badgeBg = 'rgba(255,255,255,0.05)';
-            let badgeColor = 'var(--text-primary)';
-
-            if (e.tipo === 'reunion') {
-                badgeBg = 'rgba(59, 130, 246, 0.15)';
-                badgeColor = '#93c5fd';
-            } else if (e.tipo === 'recordatorio') {
-                badgeBg = 'rgba(234, 179, 8, 0.15)';
-                badgeColor = '#fde047';
-            } else if (e.tipo === 'gestion') {
-                badgeBg = 'rgba(239, 68, 68, 0.15)';
-                badgeColor = '#fca5a5';
-            } else if (e.tipo === 'otro') {
-                badgeBg = 'rgba(16, 185, 129, 0.15)';
-                badgeColor = '#6ee7b7';
-            }
-
-            eventBadge.style.color = badgeColor;
+            eventBadge.className = `agenda-event-badge ${meta.typeClass}`;
             
             let userStr = e.usuario_nombre ? ` (${e.usuario_nombre} ${e.usuario_apellido})` : '';
             eventBadge.innerText = `${e.titulo}${userStr}`;
@@ -334,23 +335,28 @@ export async function render(container) {
             eventsContainer.appendChild(eventBadge);
         });
 
-        // If more than 3 events, show indicator
-        if (dayEvents.length > 3) {
-            const moreIndicator = document.createElement('div');
-            moreIndicator.style.fontSize = '9px';
-            moreIndicator.style.color = 'var(--text-muted)';
-            moreIndicator.style.fontWeight = '600';
-            moreIndicator.style.textAlign = 'right';
-            moreIndicator.innerText = `+${dayEvents.length - 3} más`;
+        // If more than 2 events, show clickable indicator
+        if (dayEvents.length > 2) {
+            const moreIndicator = document.createElement('button');
+            moreIndicator.type = 'button';
+            moreIndicator.className = 'agenda-more-btn';
+            moreIndicator.innerText = `+${dayEvents.length - 2} más · Ver todas`;
+            moreIndicator.addEventListener('click', (evt) => {
+                evt.stopPropagation();
+                handleOpenDayEventsModal(dateStr, dayEvents);
+            });
             eventsContainer.appendChild(moreIndicator);
         }
 
         div.appendChild(eventsContainer);
 
-        // Click card to create event
+        // Click card: show day overview if events exist, otherwise open create modal directly
         div.addEventListener('click', () => {
-            const prefilledDateTime = `${dateStr}T10:00`;
-            handleOpenEventModal(null, prefilledDateTime);
+            if (dayEvents.length > 0) {
+                handleOpenDayEventsModal(dateStr, dayEvents);
+            } else {
+                handleOpenEventModal(null, `${dateStr}T10:00`);
+            }
         });
 
         return div;
@@ -441,6 +447,108 @@ export async function render(container) {
         });
 
         if (window.lucide) window.lucide.createIcons();
+    }
+
+    function getEventTypeMeta(tipo) {
+        if (tipo === 'reunion') {
+            return { dotColor: '#3b82f6', typeLabel: 'Reunión', typeClass: 'agenda-type-reunion', textClass: 'agenda-type-text-reunion' };
+        }
+        if (tipo === 'recordatorio') {
+            return { dotColor: '#eab308', typeLabel: 'Recordatorio', typeClass: 'agenda-type-recordatorio', textClass: 'agenda-type-text-recordatorio' };
+        }
+        if (tipo === 'gestion') {
+            return { dotColor: '#ef4444', typeLabel: 'Gestión / Entrega', typeClass: 'agenda-type-gestion', textClass: 'agenda-type-text-gestion' };
+        }
+        if (tipo === 'otro') {
+            return { dotColor: '#10b981', typeLabel: 'Otros', typeClass: 'agenda-type-otro', textClass: 'agenda-type-text-otro' };
+        }
+        return { dotColor: '#64748b', typeLabel: 'Evento', typeClass: '', textClass: '' };
+    }
+
+    // Modal listing all events for a specific day
+    function handleOpenDayEventsModal(dateStr, dayEvents) {
+        if (!window.Swal) return;
+
+        const sorted = [...dayEvents].sort((a, b) => a.fecha_hora.localeCompare(b.fecha_hora));
+        const dayTitle = new Date(`${dateStr}T12:00:00`).toLocaleDateString('es-AR', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+        });
+
+        const itemsHtml = sorted.map((ev, idx) => {
+            const meta = getEventTypeMeta(ev.tipo);
+            const timeStr = ev.fecha_hora.split(' ')[1]?.slice(0, 5) || '';
+            const assignee = ev.usuario_nombre ? `${ev.usuario_nombre} ${ev.usuario_apellido}` : 'Sin asignar';
+            const linkedLabel = ev.gestion_id
+                ? `<span style="font-size:11px;color:var(--danger);"><i data-lucide="link" style="width:11px;height:11px;display:inline;vertical-align:middle;margin-right:3px;"></i>${escapeHtml(ev.persona_apellido || '')}, ${escapeHtml(ev.persona_nombre || '')}</span>`
+                : (ev.persona_id
+                    ? `<span style="font-size:11px;color:var(--primary-light);"><i data-lucide="user-check" style="width:11px;height:11px;display:inline;vertical-align:middle;margin-right:3px;"></i>${escapeHtml(ev.persona_apellido || '')}, ${escapeHtml(ev.persona_nombre || '')}</span>`
+                    : '');
+            const descPreview = ev.descripcion
+                ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:6px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(ev.descripcion)}</div>`
+                : '';
+
+            return `
+                <div class="day-event-item" data-event-idx="${idx}" style="text-align:left;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-left:3px solid ${meta.dotColor};cursor:pointer;transition:background 0.15s ease,border-color 0.15s ease;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                        <span class="${meta.textClass}" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">${meta.typeLabel}</span>
+                        <span style="font-size:12px;font-weight:600;color:var(--text-secondary);white-space:nowrap;">
+                            <i data-lucide="clock" style="width:12px;height:12px;display:inline;vertical-align:middle;margin-right:3px;"></i>${escapeHtml(timeStr)} hs
+                        </span>
+                    </div>
+                    <div style="font-size:14px;font-weight:600;color:var(--text-primary);word-break:break-word;">${escapeHtml(ev.titulo)}</div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:6px;font-size:12px;color:var(--text-muted);">
+                        <span><i data-lucide="user" style="width:12px;height:12px;display:inline;vertical-align:middle;margin-right:3px;"></i>${escapeHtml(assignee)}</span>
+                        ${linkedLabel}
+                    </div>
+                    ${descPreview}
+                </div>
+            `;
+        }).join('');
+
+        window.Swal.fire({
+            title: `<span style="text-transform:capitalize;font-size:20px;">${escapeHtml(dayTitle)}</span>`,
+            html: `
+                <div style="text-align:left;">
+                    <div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">
+                        ${sorted.length} ${sorted.length === 1 ? 'actividad agendada' : 'actividades agendadas'} · Hacé clic en una para ver detalle, editar o eliminar
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow-y:auto;padding-right:4px;">
+                        ${itemsHtml}
+                    </div>
+                </div>
+            `,
+            width: 560,
+            background: 'var(--bg-card)',
+            color: 'var(--text-primary)',
+            showCancelButton: true,
+            confirmButtonText: '+ Nuevo Evento en este día',
+            cancelButtonText: 'Cerrar',
+            confirmButtonColor: 'var(--primary)',
+            cancelButtonColor: 'var(--border-color)',
+            didOpen: (popup) => {
+                if (window.lucide) window.lucide.createIcons({ node: popup });
+                popup.querySelectorAll('.day-event-item').forEach(item => {
+                    item.addEventListener('mouseenter', () => {
+                        item.style.background = 'rgba(255,255,255,0.06)';
+                    });
+                    item.addEventListener('mouseleave', () => {
+                        item.style.background = 'rgba(255,255,255,0.03)';
+                    });
+                    item.addEventListener('click', () => {
+                        const idx = parseInt(item.getAttribute('data-event-idx'), 10);
+                        window.Swal.close();
+                        if (sorted[idx]) handleOpenEventDetail(sorted[idx]);
+                    });
+                });
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                handleOpenEventModal(null, `${dateStr}T10:00`);
+            }
+        });
     }
 
     // Modal to display event details (View / Delete / Edit)
