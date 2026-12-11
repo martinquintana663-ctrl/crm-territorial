@@ -170,8 +170,53 @@ async function initMap() {
     };
     legend.addTo(map);
 
+    map.on('popupopen', (e) => {
+        const popupEl = e.popup && e.popup.getElement ? e.popup.getElement() : null;
+        if (window.lucide && popupEl) {
+            window.lucide.createIcons({ node: popupEl });
+        }
+    });
+
     await loadGeolocalizadosOnMap();
     await loadEscuelasOnMap();
+}
+
+function refreshMapIcons() {
+    const mapEl = document.getElementById('territory-map');
+    if (window.lucide && mapEl) {
+        window.lucide.createIcons({ node: mapEl });
+    }
+}
+
+function getInitialMapBounds(people) {
+    const validPoints = [];
+    const byLocality = new Map();
+
+    people.forEach(p => {
+        const lat = parseFloat(p.latitud);
+        const lng = parseFloat(p.longitud);
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+        const point = [lat, lng];
+        validPoints.push(point);
+
+        const localityKey = typeof p.localidad === 'string' ? p.localidad.trim().toLowerCase() : '';
+        if (localityKey) {
+            if (!byLocality.has(localityKey)) {
+                byLocality.set(localityKey, []);
+            }
+            byLocality.get(localityKey).push(point);
+        }
+    });
+
+    let majorityBounds = [];
+    byLocality.forEach(points => {
+        if (points.length > majorityBounds.length) {
+            majorityBounds = points;
+        }
+    });
+
+    return majorityBounds.length > 0 ? majorityBounds : validPoints;
 }
 
 async function loadGeolocalizadosOnMap() {
@@ -189,10 +234,10 @@ async function loadGeolocalizadosOnMap() {
             populateCircuitoDropdown(geolocatedPeople);
             applyMapFilters();
 
-            // Auto fit bounds initially
-            const bounds = geolocatedPeople.map(p => [parseFloat(p.latitud), parseFloat(p.longitud)]);
+            // Auto fit bounds initially to the locality with the most points
+            const bounds = getInitialMapBounds(geolocatedPeople);
             if (bounds.length > 0 && map) {
-                map.fitBounds(bounds, { padding: [50, 50] });
+                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
             }
         }
     } catch (error) {
@@ -268,7 +313,7 @@ function renderEscuelasOnMap(list) {
             .addTo(schoolsGroup);
     });
 
-    if (window.lucide) window.lucide.createIcons({ node: container });
+    refreshMapIcons();
 }
 
 function calcularEdad(fechaNac) {
@@ -580,7 +625,7 @@ function applyMapFilters() {
             });
         });
 
-        if (window.lucide) window.lucide.createIcons({ node: container });
+        refreshMapIcons();
     }
 
     // Render Schools corresponding to active filtered voters (or all if Todos)
