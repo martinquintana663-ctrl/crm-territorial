@@ -185,6 +185,31 @@
     color: var(--primary);
 }
 
+.form-input.has-toggle {
+    padding-right: 44px;
+}
+
+.input-toggle-btn {
+    position: absolute;
+    right: 12px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    transition: var(--transition-fast);
+}
+
+.input-toggle-btn:hover,
+.input-toggle-btn:focus-visible {
+    color: var(--primary);
+    outline: none;
+}
+
 /* Premium Buttons */
 .btn {
     display: inline-flex;
@@ -404,5 +429,89 @@
 .perm-card.active {
     border-color: rgba(16, 185, 129, 0.4);
     background: rgba(16, 185, 129, 0.03);
+}
+
+/* Agenda: "+N más · Ver todas" button */
+.agenda-more-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    width: 100%;
+    text-align: center;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    margin-top: auto;
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.agenda-more-btn:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+:root[data-theme="light"] .agenda-more-btn {
+    color: #1d4ed8;
+    background: rgba(37, 99, 235, 0.1);
+    border-color: rgba(37, 99, 235, 0.25);
+}
+
+:root[data-theme="light"] .agenda-more-btn:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+}
+
+/* Agenda: Event badges & types (Dark & Light contrast) */
+.agenda-event-badge {
+    display: block;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font-weight: 600;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+    transition: filter 0.15s ease;
+}
+
+.agenda-event-badge:hover {
+    filter: brightness(1.08);
+}
+
+.agenda-type-reunion { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border-left-color: #3b82f6; }
+.agenda-type-recordatorio { background: rgba(234, 179, 8, 0.16); color: #fde047; border-left-color: #eab308; }
+.agenda-type-gestion { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-left-color: #ef4444; }
+.agenda-type-otro { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-left-color: #10b981; }
+
+.agenda-type-text-reunion { color: #93c5fd; }
+.agenda-type-text-recordatorio { color: #fde047; }
+.agenda-type-text-gestion { color: #fca5a5; }
+.agenda-type-text-otro { color: #6ee7b7; }
+
+:root[data-theme="light"] .agenda-type-reunion { background: rgba(37, 99, 235, 0.11); color: #1e40af; border-left-color: #2563eb; }
+:root[data-theme="light"] .agenda-type-recordatorio { background: rgba(245, 158, 11, 0.15); color: #92400e; border-left-color: #d97706; }
+:root[data-theme="light"] .agenda-type-gestion { background: rgba(220, 38, 38, 0.11); color: #991b1b; border-left-color: #dc2626; }
+:root[data-theme="light"] .agenda-type-otro { background: rgba(5, 150, 105, 0.12); color: #065f46; border-left-color: #059669; }
+
+:root[data-theme="light"] .agenda-type-text-reunion { color: #1d4ed8; }
+:root[data-theme="light"] .agenda-type-text-recordatorio { color: #b45309; }
+:root[data-theme="light"] .agenda-type-text-gestion { color: #b91c1c; }
+:root[data-theme="light"] .agenda-type-text-otro { color: #047857; }
+
+:root[data-theme="light"] .calendar-day-cell {
+    border-color: rgba(148, 163, 184, 0.28) !important;
 }
 

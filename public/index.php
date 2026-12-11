@@ -45,6 +45,7 @@ use App\Shared\Infrastructure\Security\CsrfGuard;
 use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Security\ProxyTrust;
 use App\Shared\Infrastructure\Security\RouteAuthorizationGuard;
+use App\Shared\Infrastructure\Security\ModuleCatalog;
 use App\Shared\Infrastructure\Security\SessionGuard;
 use App\Shared\Infrastructure\Security\TenantContext;
 
@@ -398,17 +399,24 @@ switch ($routeInfo[0]) {
             exit;
         }
 
-        // 4. Default-Deny RBAC, Plan & SuperAdmin Guard (SEC-MED-01)
+        // 4. Default-Deny RBAC, Plan, Modules & SuperAdmin Guard (SEC-MED-01)
         $authDecision = RouteAuthorizationGuard::authorize(
             $actionKey,
             $currentUser,
             static function (int $orgId): int {
                 return RouteAuthorizationGuard::fetchLivePlanId(PDOConnection::getConnection(), $orgId);
+            },
+            static function (int $orgId): array {
+                return ModuleCatalog::fetchLiveModules(PDOConnection::getConnection(), $orgId);
             }
         );
 
         if (isset($authDecision['live_plan_id']) && isset($_SESSION['user'])) {
             $_SESSION['user']['plan_id'] = $authDecision['live_plan_id'];
+            TenantContext::setCurrentUser($_SESSION['user']);
+        }
+        if (isset($authDecision['live_modules']) && isset($_SESSION['user'])) {
+            $_SESSION['user']['modulos_habilitados'] = $authDecision['live_modules'];
             TenantContext::setCurrentUser($_SESSION['user']);
         }
 
@@ -421,6 +429,10 @@ switch ($routeInfo[0]) {
             ];
             if (isset($authDecision['required_plan'])) {
                 $payload['required_plan'] = $authDecision['required_plan'];
+            }
+            if (!empty($authDecision['module_locked'])) {
+                $payload['module_locked'] = true;
+                $payload['required_module'] = $authDecision['required_module'] ?? null;
             }
             echo json_encode($payload, JSON_UNESCAPED_UNICODE);
             exit;
