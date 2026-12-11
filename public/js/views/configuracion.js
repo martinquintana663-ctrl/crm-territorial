@@ -39,9 +39,6 @@ export async function render(container) {
                                         <button class="tab-btn" id="tab-btn-org" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
                         <i data-lucide="building-2" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Organización
                     </button>
-                    <button class="tab-btn" id="tab-btn-avanzado" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
-                        <i data-lucide="sliders-horizontal" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Avanzado
-                    </button>
                 
                     <button class="tab-btn" id="tab-btn-usuarios" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
                         <i data-lucide="users" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Usuarios
@@ -190,77 +187,6 @@ export async function render(container) {
                             </div>
                         </div>
                     </div>
-                </div>
-
-                <!-- Tab 3: Planes y Suscripción -->
-                <div class="tab-content" id="tab-content-avanzado" style="display: none;">
-                    <div style="margin-bottom: 28px;">
-                        <h3 style="font-family:'Outfit';font-size:20px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:10px;">
-                            <i data-lucide="sparkles" style="color:var(--primary);width:22px;height:22px;"></i>
-                            Planes y Suscripción
-                        </h3>
-                        <p style="color:var(--text-secondary);font-size:14px;">Comparativa de funcionalidades según el plan contratado. Para cambiar de plan, contactá al administrador del sistema.</p>
-                    </div>
-
-                    <!-- Plan current banner -->
-                    <div id="current-plan-banner" style="margin-bottom:28px;"></div>
-
-                    <!-- Pricing cards grid -->
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;">
-
-                        <!-- Plan 1: Starter -->
-                        <div class="plan-card glass-card" data-plan="1" style="padding:28px;border-radius:12px;border:1px solid rgba(255,255,255,0.07);position:relative;transition:transform 0.2s ease,box-shadow 0.2s ease;">
-                            <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;color:#94a3b8;text-transform:uppercase;margin-bottom:10px;">Starter</div>
-                            <div style="font-family:'Outfit';font-size:32px;font-weight:800;margin-bottom:4px;">$25 <span style="font-size:14px;color:var(--text-secondary);font-weight:500;">USD / mes</span></div>
-                            <p style="color:var(--text-muted);font-size:13px;margin-bottom:24px;">Para organizaciones pequeñas que recién arrancan.</p>
-                            <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px;font-size:13px;">
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Hasta 500 ciudadanos en el padrón</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Gestiones / Asistencia ilimitadas</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Hasta 2 usuarios del panel</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Agenda de Actividades</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="x" style="width:14px;height:14px;color:var(--danger);flex-shrink:0;"></i> <span style="color:var(--text-muted);">Territorio / Mapa</span></li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="x" style="width:14px;height:14px;color:var(--danger);flex-shrink:0;"></i> <span style="color:var(--text-muted);">Asistente IA (Gemini)</span></li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="x" style="width:14px;height:14px;color:var(--danger);flex-shrink:0;"></i> <span style="color:var(--text-muted);">Google Maps integrado</span></li>
-                            </ul>
-                        </div>
-
-                        <!-- Plan 2: Profesional -->
-                        <div class="plan-card glass-card" data-plan="2" style="padding:28px;border-radius:12px;border:1px solid rgba(255,255,255,0.07);position:relative;transition:transform 0.2s ease,box-shadow 0.2s ease;">
-                            <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;color:#60a5fa;text-transform:uppercase;margin-bottom:10px;">Profesional</div>
-                            <div style="font-family:'Outfit';font-size:32px;font-weight:800;margin-bottom:4px;">$60 <span style="font-size:14px;color:var(--text-secondary);font-weight:500;">USD / mes</span></div>
-                            <p style="color:var(--text-muted);font-size:13px;margin-bottom:24px;">Para operaciones activas que necesitan análisis y IA.</p>
-                            <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px;font-size:13px;">
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Hasta 3.000 ciudadanos en el padrón</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Gestiones / Asistencia ilimitadas</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Hasta 5 usuarios del panel</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Dashboard completo</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Territorio / Mapa (básico)</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Asistente IA — 30 consultas/día</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="x" style="width:14px;height:14px;color:var(--danger);flex-shrink:0;"></i> <span style="color:var(--text-muted);">Google Maps integrado</span></li>
-                            </ul>
-                        </div>
-
-                        <!-- Plan 3: Elite -->
-                        <div class="plan-card glass-card" data-plan="3" style="padding:28px;border-radius:12px;border:1px solid rgba(255,255,255,0.07);position:relative;transition:transform 0.2s ease,box-shadow 0.2s ease;">
-                            <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;color:#fbbf24;text-transform:uppercase;margin-bottom:10px;">Elite / Campaña</div>
-                            <div style="font-family:'Outfit';font-size:32px;font-weight:800;margin-bottom:4px;">$130 <span style="font-size:14px;color:var(--text-secondary);font-weight:500;">USD / mes</span></div>
-                            <p style="color:var(--text-muted);font-size:13px;margin-bottom:24px;">Para operaciones electorales activas de uso intensivo.</p>
-                            <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px;font-size:13px;">
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Ciudadanos ilimitados</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Gestiones / Asistencia ilimitadas</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Usuarios ilimitados</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Dashboard + exportación</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Territorio interactivo completo</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Asistente IA — 100 consultas/día</li>
-                                <li style="display:flex;align-items:center;gap:8px;"><i data-lucide="check" style="width:14px;height:14px;color:var(--success);flex-shrink:0;"></i> Google Maps geolocalización</li>
-                            </ul>
-                        </div>
-
-                    </div><!-- /grid -->
-
-                    <p style="color:var(--text-muted);font-size:12px;margin-top:20px;text-align:center;">
-                        Los precios son orientativos. Para cambiar tu plan contactá al soporte del sistema.
-                    </p>
                 </div>
 
             </main>
@@ -1446,7 +1372,6 @@ export async function render(container) {
         loadRoles();
     }
 
-    renderCurrentPlanBanner(user.plan_id ?? 1);
     loadTiposAsistencia();
     
  
@@ -1457,46 +1382,6 @@ export async function render(container) {
 }
 
 // Sidebar handle logout
-
-// Highlight active plan and render the banner
-function renderCurrentPlanBanner(planId) {
-    const planNames  = { 1: 'Starter', 2: 'Profesional', 3: 'Elite' };
-    const planColors = { 1: '#94a3b8', 2: '#60a5fa', 3: '#fbbf24' };
-    const planName   = planNames[planId]  || 'Starter';
-    const planColor  = planColors[planId] || '#94a3b8';
-
-    // Highlight active card
-    document.querySelectorAll('.plan-card').forEach(card => {
-        const cardPlan = parseInt(card.dataset.plan);
-        if (cardPlan === planId) {
-            card.style.border = `1.5px solid ${planColor}`;
-            card.style.boxShadow = `0 0 20px ${planColor}22`;
-            card.style.transform = 'translateY(-4px)';
-
-            // "Tu plan actual" badge
-            const badge = document.createElement('div');
-            badge.style.cssText = `position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:${planColor};color:#000;font-size:10px;font-weight:800;padding:2px 10px;border-radius:10px;letter-spacing:0.05em;white-space:nowrap;`;
-            badge.textContent = 'TU PLAN ACTUAL';
-            card.prepend(badge);
-        }
-    });
-
-    // Banner
-    const banner = document.getElementById('current-plan-banner');
-    if (!banner) return;
-    banner.innerHTML = `
-        <div style="background:rgba(255,255,255,0.03);border:1px solid ${planColor}44;border-radius:10px;padding:14px 20px;display:flex;align-items:center;gap:14px;">
-            <div style="width:38px;height:38px;border-radius:50%;background:${planColor}22;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                <i data-lucide="badge-check" style="width:20px;height:20px;color:${planColor};"></i>
-            </div>
-            <div>
-                <div style="font-weight:700;font-size:14px;">Tu organización está en el plan <span style="color:${planColor};">${planName}</span></div>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Para cambiar de plan, contactá al administrador del sistema.</div>
-            </div>
-        </div>
-    `;
-    if (window.lucide) window.lucide.createIcons({ node: banner });
-}
 
 // Tab navigation setup
 function setupTabs() {
