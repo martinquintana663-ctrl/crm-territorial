@@ -3,6 +3,7 @@
 import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 import { Pagination } from '../components/pagination.js';
+import { MODULE_CATALOG } from '../utils/modules.js';
 
 import { apiBase } from '../config.js';
 
@@ -210,6 +211,11 @@ export async function render(container) {
                 ? `<span style="font-size:10px;background:rgba(16,185,129,0.12);color:var(--success);padding:1px 6px;border-radius:3px;margin-top:4px;display:inline-block;">Key propia</span>`
                 : '';
 
+            const orgModules = Array.isArray(o.modulos_habilitados)
+                ? o.modulos_habilitados
+                : MODULE_CATALOG.map(m => m.key);
+            const modulesCountText = `${orgModules.length}/${MODULE_CATALOG.length} vistas`;
+
             tr.innerHTML = `
                 <td style="padding: 14px 16px;">
                     <div style="font-weight: 600; font-size: 15px;">${o.nombre}</div>
@@ -225,6 +231,7 @@ export async function render(container) {
                 <td style="padding: 14px 16px; text-align: center;">
                     <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
                         <span style="background:${pc.bg};color:${pc.color};padding:3px 10px;border-radius:4px;font-size:12px;font-weight:700;letter-spacing:0.03em;">${pn}</span>
+                        <span style="font-size:11px;color:var(--text-secondary);font-weight:600;">${modulesCountText}</span>
                         <span style="font-size:11px;color:${iaLimitColor};">IA: ${iaLimitText}</span>
                         ${customKeyBadge}
                         <button class="btn-edit-plan" data-id="${o.id}" data-name="${o.nombre}" data-plan="${o.plan_id}" data-ia-limit="${o.ia_daily_limit}" data-has-key="${o.has_custom_key}" style="margin-top:4px;padding:3px 8px;font-size:11px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:var(--text-secondary);cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
@@ -287,7 +294,8 @@ export async function render(container) {
                         btnEditPlan.dataset.name,
                         parseInt(btnEditPlan.dataset.plan),
                         parseInt(btnEditPlan.dataset.iaLimit),
-                        parseInt(btnEditPlan.dataset.hasKey)
+                        parseInt(btnEditPlan.dataset.hasKey),
+                        orgModules
                     );
                 });
             }
@@ -305,40 +313,73 @@ export async function render(container) {
         document.getElementById('stat-suspendidas').innerText = suspended;
     }
 
-    async function handleEditPlanModal(orgId, orgName, currentPlan, currentIaLimit, hasCustomKey) {
+    async function handleEditPlanModal(orgId, orgName, currentPlan, currentIaLimit, hasCustomKey, currentModules = []) {
         if (!window.Swal) return;
 
+        const activeSet = new Set(Array.isArray(currentModules) ? currentModules : MODULE_CATALOG.map(m => m.key));
+
         const planOptions = [
-            { value: 1, label: 'Starter — Sin IA, sin Territorio' },
-            { value: 2, label: 'Profesional — Con IA, con Territorio básico' },
-            { value: 3, label: 'Elite — Acceso completo + Google Maps' },
+            { value: 1, label: 'Starter — Plan base' },
+            { value: 2, label: 'Profesional — Plan intermedio' },
+            { value: 3, label: 'Elite — Plan completo' },
         ];
         const opts = planOptions.map(p =>
             `<option value="${p.value}" ${p.value === currentPlan ? 'selected' : ''}>${p.label}</option>`
         ).join('');
 
+        const modulesCardsHtml = MODULE_CATALOG.map(mod => {
+            const isChecked = activeSet.has(mod.key);
+            return `
+                <label class="perm-card ${isChecked ? 'active' : ''}" style="cursor:pointer;">
+                    <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:13px;color:var(--text-primary);">${mod.title}</div>
+                        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;line-height:1.35;">${mod.shortDesc}</div>
+                    </div>
+                    <label class="toggle-switch" style="flex-shrink:0;">
+                        <input type="checkbox" class="swal-module-toggle" value="${mod.key}" ${isChecked ? 'checked' : ''}>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </label>
+            `;
+        }).join('');
+
         const { value: formValues, isConfirmed } = await Swal.fire({
             title: `Configurar Plan`,
+            width: 680,
             background: 'var(--bg-card)',
             color: 'var(--text-primary)',
             html: `
-                <p style="color:var(--text-secondary);font-size:13px;margin-bottom:20px;">Org: <strong>${orgName}</strong></p>
+                <p style="color:var(--text-secondary);font-size:13px;margin-bottom:16px;">Org: <strong>${orgName}</strong></p>
                 <div style="text-align:left;display:flex;flex-direction:column;gap:14px;">
-                    <div>
-                        <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Plan</label>
-                        <select id="swal-plan" style="width:100%;padding:10px 12px;background:var(--bg-surface);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:var(--text-primary);font-size:14px;">
-                            ${opts}
-                        </select>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                        <div>
+                            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Etiqueta de Plan</label>
+                            <select id="swal-plan" style="width:100%;padding:10px 12px;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:8px;color:var(--text-primary);font-size:13px;">
+                                ${opts}
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Límite diario de IA (0 = deshabilitado)</label>
+                            <input id="swal-ia-limit" type="number" min="0" max="9999" value="${currentIaLimit}"
+                                style="width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-color);border-radius:8px;color:var(--text-primary);font-size:13px;box-sizing:border-box;" />
+                        </div>
                     </div>
                     <div>
-                        <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">Límite diario de IA (0 = deshabilitado)</label>
-                        <input id="swal-ia-limit" type="number" min="0" max="9999" value="${currentIaLimit}"
-                            style="width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:var(--text-primary);font-size:14px;box-sizing:border-box;" />
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                            <label style="font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Vistas / Módulos Habilitados</label>
+                            <div style="display:flex;gap:6px;">
+                                <button type="button" id="swal-mod-all" style="padding:3px 10px;font-size:11px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-surface);color:var(--text-primary);cursor:pointer;">Todas</button>
+                                <button type="button" id="swal-mod-none" style="padding:3px 10px;font-size:11px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-surface);color:var(--text-secondary);cursor:pointer;">Ninguna</button>
+                            </div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:280px;overflow-y:auto;padding-right:4px;">
+                            ${modulesCardsHtml}
+                        </div>
                     </div>
                     <div>
                         <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.05em;">API Key de Gemini propia (opcional)</label>
                         <input id="swal-api-key" type="password" placeholder="${hasCustomKey ? 'Tiene key guardada — escribí para reemplazar' : 'Dejar vacío para usar key global'}"
-                            style="width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:var(--text-primary);font-size:14px;box-sizing:border-box;" />
+                            style="width:100%;padding:10px 12px;background:rgba(255,255,255,0.05);border:1px solid var(--border-color);border-radius:8px;color:var(--text-primary);font-size:13px;box-sizing:border-box;" />
                         ${hasCustomKey ? `<label style="font-size:11px;color:var(--text-muted);margin-top:6px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="swal-clear-key"> Eliminar key propia (volver a key global)</label>` : ''}
                     </div>
                 </div>
@@ -347,12 +388,42 @@ export async function render(container) {
             confirmButtonText: 'Guardar cambios',
             cancelButtonText: 'Cancelar',
             customClass: { popup: 'swal-dark' },
-            preConfirm: () => ({
-                plan_id:      parseInt(document.getElementById('swal-plan').value),
-                ia_daily_limit: parseInt(document.getElementById('swal-ia-limit').value || 0),
-                gemini_api_key: document.getElementById('swal-api-key').value.trim(),
-                clear_api_key:  document.getElementById('swal-clear-key')?.checked ? 1 : 0,
-            })
+            didOpen: (popup) => {
+                const syncCardState = () => {
+                    popup.querySelectorAll('.swal-module-toggle').forEach(cb => {
+                        const card = cb.closest('.perm-card');
+                        if (card) card.classList.toggle('active', cb.checked);
+                    });
+                };
+                popup.querySelectorAll('.swal-module-toggle').forEach(cb => {
+                    cb.addEventListener('change', syncCardState);
+                });
+                const btnAll = popup.querySelector('#swal-mod-all');
+                const btnNone = popup.querySelector('#swal-mod-none');
+                if (btnAll) {
+                    btnAll.addEventListener('click', () => {
+                        popup.querySelectorAll('.swal-module-toggle').forEach(cb => { cb.checked = true; });
+                        syncCardState();
+                    });
+                }
+                if (btnNone) {
+                    btnNone.addEventListener('click', () => {
+                        popup.querySelectorAll('.swal-module-toggle').forEach(cb => { cb.checked = false; });
+                        syncCardState();
+                    });
+                }
+            },
+            preConfirm: () => {
+                const selectedModules = Array.from(document.querySelectorAll('.swal-module-toggle:checked'))
+                    .map(cb => cb.value);
+                return {
+                    plan_id:             parseInt(document.getElementById('swal-plan').value),
+                    ia_daily_limit:      parseInt(document.getElementById('swal-ia-limit').value || 0),
+                    gemini_api_key:      document.getElementById('swal-api-key').value.trim(),
+                    clear_api_key:       document.getElementById('swal-clear-key')?.checked ? 1 : 0,
+                    modulos_habilitados: selectedModules
+                };
+            }
         });
 
         if (!isConfirmed || !formValues) return;
@@ -360,7 +431,8 @@ export async function render(container) {
         try {
             const payload = {
                 plan_id: formValues.plan_id,
-                ia_daily_limit: formValues.ia_daily_limit
+                ia_daily_limit: formValues.ia_daily_limit,
+                modulos_habilitados: formValues.modulos_habilitados
             };
             if (formValues.gemini_api_key) payload.gemini_api_key = formValues.gemini_api_key;
             if (formValues.clear_api_key)  payload.clear_api_key = 1;

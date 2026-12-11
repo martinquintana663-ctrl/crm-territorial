@@ -4,6 +4,7 @@ namespace App\Modules\Tenant\Infrastructure;
 
 use App\Shared\Infrastructure\Security\TenantContext;
 use App\Shared\Infrastructure\Security\AuditLogger;
+use App\Shared\Infrastructure\Security\ModuleCatalog;
 use App\Shared\Infrastructure\Security\SecretCipher;
 use App\Shared\Infrastructure\Security\ErrorResponder;
 use App\Shared\Infrastructure\Database\PDOConnection;
@@ -45,6 +46,7 @@ class SuperadminController {
                     o.direccion, 
                     o.estado, 
                     o.plan_id,
+                    o.modulos_habilitados,
                     o.ia_daily_limit,
                     (CASE WHEN o.gemini_api_key IS NOT NULL AND o.gemini_api_key != '' THEN 1 ELSE 0 END) AS has_custom_key,
                     o.created_at,
@@ -58,6 +60,12 @@ class SuperadminController {
             ");
             $stmt->execute();
             $orgs = $stmt->fetchAll() ?: [];
+            foreach ($orgs as &$org) {
+                $org['modulos_habilitados'] = ModuleCatalog::parseModules(
+                    isset($org['modulos_habilitados']) ? (string)$org['modulos_habilitados'] : null
+                );
+            }
+            unset($org);
             
             $this->sendJson(['success' => true, 'data' => $orgs]);
         } catch (\Throwable $e) {
@@ -350,10 +358,20 @@ class SuperadminController {
         $iaLimit     = isset($_POST['ia_daily_limit']) ? (int)$_POST['ia_daily_limit'] : null;
         $apiKey      = isset($_POST['gemini_api_key']) ? trim($_POST['gemini_api_key']) : null;
         $clearApiKey = isset($_POST['clear_api_key']) && (int)$_POST['clear_api_key'] === 1;
+        $rawModules  = $_POST['modulos_habilitados'] ?? null;
 
         if ($planId === null || !in_array($planId, [1, 2, 3], true)) {
             $this->sendJson(['success' => false, 'error' => 'Plan inválido. Valores permitidos: 1 (Starter), 2 (Profesional), 3 (Elite).'], 400);
             return;
+        }
+
+        $validatedModules = null;
+        if ($rawModules !== null) {
+            $validatedModules = ModuleCatalog::validateModules($rawModules);
+            if ($validatedModules === null) {
+                $this->sendJson(['success' => false, 'error' => 'La lista de módulos habilitados contiene valores inválidos.'], 400);
+                return;
+            }
         }
 
         if ($iaLimit === null || $iaLimit < 0) {
@@ -377,34 +395,31 @@ class SuperadminController {
                 return;
             }
 
-            // Build update — handle API key update/clear/untouched
-            if ($clearApiKey) {
-                $stmt = $this->db->prepare("
-                    UPDATE organizaciones 
-                    SET plan_id = ?, ia_daily_limit = ?, gemini_api_key = NULL 
-                    WHERE id = ?
-                ");
-                $stmt->execute([$planId, $iaLimit, $id]);
-            } elseif (!empty($apiKey)) {
-                $encryptedApiKey = SecretCipher::encrypt($apiKey);
-                $stmt = $this->db->prepare("
-                    UPDATE organizaciones 
-                    SET plan_id = ?, ia_daily_limit = ?, gemini_api_key = ? 
-                    WHERE id = ?
-                ");
-                $stmt->execute([$planId, $iaLimit, $encryptedApiKey, $id]);
-            } else {
-                // Do not touch gemini_api_key if not provided
-                $stmt = $this->db->prepare("
-                    UPDATE organizaciones 
-                    SET plan_id = ?, ia_daily_limit = ? 
-                    WHERE id = ?
-                ");
-                $stmt->execute([$planId, $iaLimit, $id]);
+            $modulesJson = $validatedModules !== null ? json_encode($validatedModules, JSON_UNESCAPED_UNICODE) : null;
+
+            // Build update — handle API key update/clear/untouched and optional modules update
+            $setClauses = ['plan_id = ?', 'ia_daily_limit = ?'];
+            $params = [$planId, $iaLimit];
+
+            if ($modulesJson !== null) {
+                $setClauses[] = 'modulos_habilitados = ?';
+                $params[] = $modulesJson;
             }
 
+            if ($clearApiKey) {
+                $setClauses[] = 'gemini_api_key = NULL';
+            } elseif (!empty($apiKey)) {
+                $setClauses[] = 'gemini_api_key = ?';
+                $params[] = SecretCipher::encrypt($apiKey);
+            }
+
+            $params[] = $id;
+            $stmt = $this->db->prepare("UPDATE organizaciones SET " . implode(', ', $setClauses) . " WHERE id = ?");
+            $stmt->execute($params);
+
             $planNames = [1 => 'Starter', 2 => 'Profesional', 3 => 'Elite'];
-            AuditLogger::log('modificacion', "SuperAdmin actualizó plan de org ID $id ($orgName) a {$planNames[$planId]}, límite IA: $iaLimit/día");
+            $modulesLog = $validatedModules !== null ? ', módulos: ' . count($validatedModules) . '/' . count(ModuleCatalog::ALL_MODULES) : '';
+            AuditLogger::log('modificacion', "SuperAdmin actualizó plan de org ID $id ($orgName) a {$planNames[$planId]}, límite IA: $iaLimit/día$modulesLog");
 
             $this->sendJson([
                 'success' => true,
