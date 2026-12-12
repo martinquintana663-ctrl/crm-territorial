@@ -9,7 +9,6 @@ const TENANT_NAV_ITEMS = [
     { href: '/dashboard', icon: 'layout-dashboard', label: 'Dashboard / Métricas' },
     { href: '/territorio', icon: 'map', label: 'Territorio', permission: 'personas.ver', plan: 2 },
     { href: '/personas', icon: 'users', label: 'Personas', permission: 'personas.ver' },
-    { href: '/habitantes', icon: 'file-spreadsheet', label: 'Habitantes (Padrón)', superadminOnly: true },
     { href: '/punteros', icon: 'shield', label: 'Punteros Políticos', permission: 'personas.ver' },
     { href: '/gestiones', icon: 'activity', label: 'Gestiones', permission: 'gestiones.ver' },
     { href: '/configuracion', icon: 'sliders', label: 'Configuración', permission: 'personas.ver' },
@@ -19,7 +18,8 @@ const TENANT_NAV_ITEMS = [
 ];
 
 const SUPERADMIN_NAV_ITEMS = [
-    { href: '/superadmin', icon: 'building-2', label: 'Organizaciones' }
+    { href: '/superadmin', icon: 'building-2', label: 'Organizaciones' },
+    { href: '/habitantes', icon: 'file-spreadsheet', label: 'Importar Padrón' }
 ];
 
 const VIEW_TO_NAV_HREF = {

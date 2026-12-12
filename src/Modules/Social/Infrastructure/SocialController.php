@@ -741,17 +741,68 @@ class SocialController {
         try {
             $db = PDOConnection::getConnection();
             $stmt = $db->prepare("
-                SELECT 
-                    escuela_votacion as escuela,
-                    COUNT(*) as total_voto,
-                    SUM(CASE WHEN (SELECT COUNT(*) FROM gestiones g WHERE g.persona_id = p.id AND g.organizacion_id = ?) > 0 THEN 1 ELSE 0 END) as total_ayudados
+                SELECT
+                    p.escuela_votacion AS escuela,
+                    COUNT(*) AS total_voto,
+                    COUNT(DISTINCT NULLIF(TRIM(p.mesa_votacion), '')) AS total_mesas,
+                    COUNT(ga.persona_id) AS total_ayudados
                 FROM personas p
-                WHERE p.organizacion_id = ? AND p.estado_padron <> 'baja_padron' AND p.escuela_votacion IS NOT NULL AND p.escuela_votacion != ''
+                LEFT JOIN (
+                    SELECT DISTINCT persona_id
+                    FROM gestiones
+                    WHERE organizacion_id = ?
+                ) ga ON ga.persona_id = p.id
+                WHERE p.organizacion_id = ?
+                  AND p.estado_padron <> 'baja_padron'
+                  AND p.escuela_votacion IS NOT NULL
+                  AND p.escuela_votacion != ''
                 GROUP BY p.escuela_votacion
                 ORDER BY total_voto DESC
             ");
             $stmt->execute([$tenantId, $tenantId]);
-            $data = $stmt->fetchAll();
+            $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $this->sendJson(['success' => true, 'data' => $data]);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
+        }
+    }
+
+    public function obtenerMesasPorEscuela(): void {
+        $this->enforceAuth();
+        $tenantId = TenantContext::getTenantId();
+
+        $escuela = trim((string)($_GET['escuela'] ?? ''));
+        if ($escuela === '') {
+            $this->sendJson(['success' => false, 'error' => 'Debe indicar el nombre de la escuela.'], 400);
+            return;
+        }
+
+        try {
+            $db = PDOConnection::getConnection();
+            $stmt = $db->prepare("
+                SELECT
+                    COALESCE(NULLIF(TRIM(p.mesa_votacion), ''), 'Sin mesa') AS mesa,
+                    COALESCE(NULLIF(TRIM(p.circuito_votacion), ''), '-') AS circuito,
+                    COUNT(*) AS total_voto,
+                    COUNT(ga.persona_id) AS total_ayudados
+                FROM personas p
+                LEFT JOIN (
+                    SELECT DISTINCT persona_id
+                    FROM gestiones
+                    WHERE organizacion_id = ?
+                ) ga ON ga.persona_id = p.id
+                WHERE p.organizacion_id = ?
+                  AND p.estado_padron <> 'baja_padron'
+                  AND p.escuela_votacion = ?
+                GROUP BY mesa, circuito
+                ORDER BY
+                    CASE WHEN mesa = 'Sin mesa' THEN 1 ELSE 0 END ASC,
+                    CAST(mesa AS UNSIGNED) ASC,
+                    mesa ASC
+            ");
+            $stmt->execute([$tenantId, $tenantId, $escuela]);
+            $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             $this->sendJson(['success' => true, 'data' => $data]);
         } catch (\Throwable $e) {
