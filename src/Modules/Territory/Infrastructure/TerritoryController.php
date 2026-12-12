@@ -168,48 +168,150 @@ class TerritoryController {
     }
 
     /**
-     * Get all geolocated citizens (with lat/long) for the map, grouping their details.
+     * Get geolocated citizens for the map with strict server-side filtering.
+     * Never dumps all unassigned padrón voters: defaults to relevant groups only
+     * (ayudados, punteros & their voters, and family groups), except for targeted
+     * autocomplete search queries (`q`, max 25 results).
      */
     public function obtenerGeolocalizados(): void {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
 
+        $allowedCategories = ['relevantes', 'ayudados', 'punteros', 'familias'];
+        $rawCategory = strtolower(trim((string)($_GET['categoria'] ?? 'relevantes')));
+        $categoria = in_array($rawCategory, $allowedCategories, true) ? $rawCategory : 'relevantes';
+
+        $searchQ = trim((string)($_GET['q'] ?? ''));
+        $isSearchMode = mb_strlen($searchQ, 'UTF-8') >= 2;
+
+        $circuito = trim((string)($_GET['circuito'] ?? ''));
+        if ($circuito === 'all') {
+            $circuito = '';
+        }
+
+        $barrioId = isset($_GET['barrio_id']) && $_GET['barrio_id'] !== '' && $_GET['barrio_id'] !== 'all'
+            ? (int)$_GET['barrio_id']
+            : 0;
+
+        $edadMin = isset($_GET['edad_min']) && $_GET['edad_min'] !== '' ? max(0, (int)$_GET['edad_min']) : null;
+        $edadMax = isset($_GET['edad_max']) && $_GET['edad_max'] !== '' ? min(130, (int)$_GET['edad_max']) : null;
+
         try {
             $db = \App\Shared\Infrastructure\Database\PDOConnection::getConnection();
-            $stmt = $db->prepare("
-                SELECT 
-                    p.id, 
-                    p.nombre, 
-                    p.apellido, 
-                    p.dni, 
-                    p.telefono, 
-                    p.fecha_nacimiento, 
+
+            $sql = "
+                SELECT
+                    p.id,
+                    p.nombre,
+                    p.apellido,
+                    p.dni,
+                    p.telefono,
+                    p.fecha_nacimiento,
                     p.sexo,
                     p.escuela_votacion,
                     p.mesa_votacion,
                     p.circuito_votacion,
                     p.es_puntero,
                     p.puntero_id,
-                    d.calle, 
-                    d.numero, 
-                    d.latitud, 
-                    d.longitud, 
+                    d.calle,
+                    d.numero,
+                    d.latitud,
+                    d.longitud,
+                    d.barrio_id,
                     b.nombre AS barrio_nombre,
                     d.localidad,
+                    fam.familia_id,
                     fam.nombre_familia,
-                    (SELECT COUNT(*) FROM gestiones g WHERE g.persona_id = p.id AND g.organizacion_id = ?) AS total_gestiones
+                    COALESCE(g.total_gestiones, 0) AS total_gestiones
                 FROM personas p
                 INNER JOIN domicilios d ON d.persona_id = p.id
                 INNER JOIN barrios b ON d.barrio_id = b.id
-                LEFT JOIN familia_persona fp ON p.id = fp.persona_id
-                LEFT JOIN familias fam ON fp.familia_id = fam.id
-                WHERE p.organizacion_id = ? AND p.estado_padron <> 'baja_padron' AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
-                ORDER BY p.apellido ASC, p.nombre ASC
-            ");
-            $stmt->execute([$tenantId, $tenantId]);
+                LEFT JOIN (
+                    SELECT persona_id, COUNT(*) AS total_gestiones
+                    FROM gestiones
+                    WHERE organizacion_id = ?
+                    GROUP BY persona_id
+                ) g ON g.persona_id = p.id
+                LEFT JOIN (
+                    SELECT fp.persona_id, MIN(f.id) AS familia_id, MIN(f.nombre_familia) AS nombre_familia
+                    FROM familia_persona fp
+                    INNER JOIN familias f ON fp.familia_id = f.id
+                    WHERE f.organizacion_id = ?
+                    GROUP BY fp.persona_id
+                ) fam ON fam.persona_id = p.id
+                WHERE p.organizacion_id = ?
+                  AND p.estado_padron <> 'baja_padron'
+                  AND d.latitud IS NOT NULL
+                  AND d.longitud IS NOT NULL
+            ";
+
+            $params = [$tenantId, $tenantId, $tenantId];
+
+            if ($isSearchMode) {
+                $terms = preg_split('/\s+/u', $searchQ, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                foreach (array_slice($terms, 0, 5) as $term) {
+                    $like = '%' . $term . '%';
+                    $sql .= " AND (p.dni LIKE ? OR p.nombre LIKE ? OR p.apellido LIKE ?)";
+                    $params[] = $like;
+                    $params[] = $like;
+                    $params[] = $like;
+                }
+            } else {
+                // Strictly restrict map layer to operationally relevant citizens — never dump all unassigned voters
+                if ($categoria === 'ayudados') {
+                    $sql .= " AND COALESCE(g.total_gestiones, 0) > 0";
+                } elseif ($categoria === 'punteros') {
+                    $sql .= " AND (p.es_puntero = 1 OR p.puntero_id IS NOT NULL)";
+                } elseif ($categoria === 'familias') {
+                    $sql .= " AND fam.familia_id IS NOT NULL";
+                } else {
+                    $sql .= " AND (COALESCE(g.total_gestiones, 0) > 0 OR p.es_puntero = 1 OR p.puntero_id IS NOT NULL OR fam.familia_id IS NOT NULL)";
+                }
+            }
+
+            if ($circuito !== '') {
+                $sql .= " AND p.circuito_votacion = ?";
+                $params[] = $circuito;
+            }
+
+            if ($barrioId > 0) {
+                $sql .= " AND d.barrio_id = ?";
+                $params[] = $barrioId;
+            }
+
+            if ($edadMin !== null) {
+                $sql .= " AND p.fecha_nacimiento IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) >= ?";
+                $params[] = $edadMin;
+            }
+
+            if ($edadMax !== null) {
+                $sql .= " AND p.fecha_nacimiento IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) <= ?";
+                $params[] = $edadMax;
+            }
+
+            $maxRows = $isSearchMode ? 25 : 2000;
+            $fetchLimit = $maxRows + 1;
+            $sql .= " ORDER BY p.apellido ASC, p.nombre ASC LIMIT {$fetchLimit}";
+
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
             $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $this->sendJson(['success' => true, 'data' => $data]);
+            $truncado = count($data) > $maxRows;
+            if ($truncado) {
+                array_pop($data);
+            }
+
+            $this->sendJson([
+                'success' => true,
+                'data' => $data,
+                'meta' => [
+                    'total' => count($data),
+                    'truncado' => $truncado,
+                    'limite' => $maxRows,
+                    'categoria' => $isSearchMode ? 'busqueda' : $categoria
+                ]
+            ]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
@@ -272,7 +374,7 @@ class TerritoryController {
     private function sendJson(array $data, int $statusCode = 200): void {
         header('Content-Type: application/json; charset=utf-8');
         http_response_code($statusCode);
-        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        echo json_encode($data, JSON_UNESCAPED_UNICODE);
     }
 }
 
