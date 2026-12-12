@@ -144,6 +144,7 @@ $dispatcher = FastRoute\simpleDispatcher(function(FastRoute\RouteCollector $r) {
     $r->addRoute('POST', '/api/social/importar-padron/finalizar', ['App\Modules\Social\Infrastructure\ImportarPadronController', 'finalizarImportacion']);
     $r->addRoute('GET', '/api/social/padrones-historial', ['App\Modules\Social\Infrastructure\ImportarPadronController', 'listarHistorial']);
     $r->addRoute('GET', '/api/social/estadisticas-escuelas', ['App\Modules\Social\Infrastructure\SocialController', 'obtenerEstadisticasEscuelas']);
+    $r->addRoute('GET', '/api/social/estadisticas-escuelas/mesas', ['App\Modules\Social\Infrastructure\SocialController', 'obtenerMesasPorEscuela']);
     $r->addRoute('GET', '/api/social/dashboard-kpis', ['App\Modules\Social\Infrastructure\SocialController', 'obtenerEstadisticasDashboard']);
     $r->addRoute('GET', '/api/social/circuitos', ['App\Modules\Social\Infrastructure\SocialController', 'listarCircuitos']);
     $r->addRoute('POST', '/api/social/chat-ia', ['App\Modules\Social\Infrastructure\ChatIAController', 'chatIA']);

@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -80,42 +81,23 @@ export async function render(container) {
                     </div>
                 </div>
 
-                <!-- 2. Central Section (Circuito & Tipos) -->
-                <div class="dashboard-grid">
-                    <!-- Cobertura por Circuito -->
-                    <div class="glass-card" style="display: flex; flex-direction: column;">
-                        <h3 style="margin-bottom: 20px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
-                            <i data-lucide="map" style="color: var(--primary); width: 20px; height: 20px;"></i>
+                <!-- 2. Compact Cobertura por Circuito Electoral -->
+                <div class="glass-card" style="padding: 18px 20px; margin-bottom: 24px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap;">
+                        <h3 style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
+                            <i data-lucide="map" style="color: var(--primary); width: 18px; height: 18px;"></i>
                             Cobertura por Circuito Electoral
                         </h3>
-                        <div style="flex-grow: 1; overflow-y: auto; max-height: 350px; padding-right: 4px;">
-                            <table class="table-premium" style="width: 100%; border-collapse: collapse; text-align: left;">
-                                <thead>
-                                    <tr style="border-bottom: 1px solid var(--border-color);">
-                                        <th style="padding: 10px 12px; color: var(--text-muted); font-size: 11px; text-transform: uppercase;">Circuito</th>
-                                        <th style="padding: 10px 12px; color: var(--text-muted); font-size: 11px; text-transform: uppercase; text-align: center;">Total</th>
-                                        <th style="padding: 10px 12px; color: var(--text-muted); font-size: 11px; text-transform: uppercase; text-align: center;">Asistidos</th>
-                                        <th style="padding: 10px 12px; color: var(--text-muted); font-size: 11px; text-transform: uppercase; text-align: center;">Porcentaje</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="circuito-stats-body">
-                                    <tr>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 80px; height: 16px; display: block;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 35px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 35px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 70px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                    </tr>
-                                    <tr>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 60px; height: 16px; display: block;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 40px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 40px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                        <td style="padding: 10px 12px;"><span class="skeleton" style="width: 70px; height: 16px; display: block; margin: 0 auto;"></span></td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <span id="circuito-count-badge" style="font-size: 12px; color: var(--text-muted);"></span>
                     </div>
+                    <div id="circuito-stats-container" class="circuit-cards-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
+                        <div class="circuit-mini-card"><span class="skeleton" style="width: 100%; height: 76px; display: block;"></span></div>
+                        <div class="circuit-mini-card"><span class="skeleton" style="width: 100%; height: 76px; display: block;"></span></div>
+                    </div>
+                </div>
 
+                <!-- 3. Central Section (Tipos & Demografía) -->
+                <div class="dashboard-grid" style="align-items: start;">
                     <!-- Tipos de Ayuda Solicitados -->
                     <div class="glass-card" style="display: flex; flex-direction: column;">
                         <h3 style="margin-bottom: 20px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
@@ -143,10 +125,7 @@ export async function render(container) {
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- 3. Lower Section (Demographics & Recent Gestiones) -->
-                <div class="dashboard-grid">
                     <!-- Demografía -->
                     <div class="glass-card">
                         <h3 style="margin-bottom: 20px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
@@ -174,26 +153,29 @@ export async function render(container) {
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Últimas Gestiones -->
-                    <div class="glass-card" style="display: flex; flex-direction: column;">
-                        <h3 style="margin-bottom: 20px; font-size: 18px; display: flex; align-items: center; gap: 8px;">
-                            <i data-lucide="history" style="color: var(--success); width: 20px; height: 20px;"></i>
-                            Últimas Solicitudes Registradas
-                        </h3>
-                        <div id="recent-gestiones-list" class="dashboard-list" style="flex-grow: 1; overflow-y: auto; max-height: 350px; padding-right: 4px;">
-                            <div class="dashboard-item" style="height: 52px; padding: 12px;"><span class="skeleton" style="width: 100%; height: 100%; display: block;"></span></div>
-                            <div class="dashboard-item" style="height: 52px; padding: 12px;"><span class="skeleton" style="width: 100%; height: 100%; display: block;"></span></div>
-                        </div>
+                <!-- 4. Últimas Gestiones -->
+                <div class="glass-card" style="display: flex; flex-direction: column; margin-bottom: 24px;">
+                    <h3 style="margin-bottom: 16px; font-size: 18px; display: flex; align-items: center; gap: 8px; margin-top: 0;">
+                        <i data-lucide="history" style="color: var(--success); width: 20px; height: 20px;"></i>
+                        Últimas Solicitudes Registradas
+                    </h3>
+                    <div id="recent-gestiones-list" class="dashboard-list" style="flex-grow: 1; overflow-y: auto; max-height: 320px; padding-right: 4px;">
+                        <div class="dashboard-item" style="height: 52px; padding: 12px;"><span class="skeleton" style="width: 100%; height: 100%; display: block;"></span></div>
+                        <div class="dashboard-item" style="height: 52px; padding: 12px;"><span class="skeleton" style="width: 100%; height: 100%; display: block;"></span></div>
                     </div>
                 </div>
 
-                <!-- 4. Schools statistics -->
+                <!-- 5. Schools statistics (expandable by mesa) -->
                 <div class="glass-card" style="margin-top: 16px;">
-                    <h3 style="font-family: 'Outfit'; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; margin-top: 0;">
-                        <i data-lucide="building-2" style="color: var(--primary); width: 22px; height: 22px;"></i>
-                        Estadísticas por Escuela de Votación
-                    </h3>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap;">
+                        <h3 style="font-family: 'Outfit'; margin: 0; display: flex; align-items: center; gap: 8px;">
+                            <i data-lucide="building-2" style="color: var(--primary); width: 22px; height: 22px;"></i>
+                            Estadísticas por Escuela de Votación
+                        </h3>
+                        <span style="font-size: 12px; color: var(--text-muted);">Hacé clic en una escuela para ver el detalle por mesa</span>
+                    </div>
                     <div style="overflow-x: auto;">
                         <table class="table-premium" style="width: 100%; border-collapse: collapse; text-align: left;">
                             <thead>
@@ -291,34 +273,48 @@ function populateDashboard(data) {
     document.getElementById('kpi-gestiones-activas').textContent = pendingCount + inProcessCount;
     document.getElementById('kpi-gestiones-resueltas').textContent = resolvedCount;
 
-    // 2. Circuitos
-    const circuitoBody = document.getElementById('circuito-stats-body');
-    if (circuitoBody) {
+    // 2. Circuitos (compact horizontal cards)
+    const circuitoContainer = document.getElementById('circuito-stats-container');
+    const circuitoCountBadge = document.getElementById('circuito-count-badge');
+    if (circuitoContainer) {
         if (!circuitos || circuitos.length === 0) {
-            circuitoBody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 20px; color: var(--text-muted);">No hay circuitos registrados.</td></tr>`;
+            if (circuitoCountBadge) circuitoCountBadge.textContent = '';
+            circuitoContainer.innerHTML = `<div style="text-align: center; padding: 12px; color: var(--text-muted); font-size: 13px; grid-column: 1 / -1;">No hay circuitos registrados.</div>`;
         } else {
-            circuitoBody.innerHTML = '';
-            circuitos.forEach(c => {
-                const total = parseInt(c.total || 0);
-                const asistidos = parseInt(c.asistidos || 0);
-                const pct = total > 0 ? ((asistidos / total) * 100).toFixed(1) : '0.0';
+            if (circuitoCountBadge) {
+                circuitoCountBadge.textContent = `${circuitos.length} ${circuitos.length === 1 ? 'circuito' : 'circuitos'}`;
+            }
+            circuitoContainer.innerHTML = circuitos.map(c => {
+                const total = parseInt(c.total || 0, 10);
+                const asistidos = parseInt(c.asistidos || 0, 10);
+                const rawPct = total > 0 ? (asistidos / total) * 100 : 0;
+                const pctLabel = asistidos > 0 && rawPct < 0.1
+                    ? '<0.1%'
+                    : `${rawPct.toFixed(1)}%`;
+                const barWidth = Math.min(100, Math.max(asistidos > 0 ? 2 : 0, rawPct)).toFixed(1);
 
-                circuitoBody.innerHTML += `
-                    <tr style="border-bottom: 1px solid var(--border-color);">
-                        <td style="padding: 10px 12px; font-weight: 500; font-size: 13px;">${c.circuito}</td>
-                        <td style="padding: 10px 12px; text-align: center; font-size: 13px;">${total}</td>
-                        <td style="padding: 10px 12px; text-align: center; font-size: 13px; color: var(--primary-light); font-weight: 600;">${asistidos}</td>
-                        <td style="padding: 10px 12px; text-align: center;">
-                            <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                                <span style="font-weight: 600; font-size: 12px; min-width: 38px; text-align: right;">${pct}%</span>
-                                <div class="progress-bar-premium" style="width: 50px;">
-                                    <div class="progress-bar-fill" style="width: ${pct}%; background: var(--primary);"></div>
-                                </div>
+                return `
+                    <div class="circuit-mini-card">
+                        <div class="circuit-mini-header">
+                            <span class="circuit-code-pill">Circuito ${escapeHtml(c.circuito)}</span>
+                            <span class="circuit-pct-value">${pctLabel}</span>
+                        </div>
+                        <div class="circuit-mini-metrics">
+                            <div class="circuit-metric-box">
+                                <span class="circuit-metric-label">Empadronados</span>
+                                <span class="circuit-metric-value">${total.toLocaleString('es-AR')}</span>
                             </div>
-                        </td>
-                    </tr>
+                            <div class="circuit-metric-box">
+                                <span class="circuit-metric-label">Asistidos</span>
+                                <span class="circuit-metric-value accent">${asistidos.toLocaleString('es-AR')}</span>
+                            </div>
+                        </div>
+                        <div class="progress-bar-premium" style="height: 6px;">
+                            <div class="progress-bar-fill" style="width: ${barWidth}%; background: var(--primary);"></div>
+                        </div>
+                    </div>
                 `;
-            });
+            }).join('');
         }
     }
 
@@ -475,6 +471,8 @@ async function loadSchoolStats() {
     const body = document.getElementById('school-stats-body');
     if (!body) return;
 
+    const mesasCache = new Map();
+
     try {
         const res = await fetch(`${apiBase}/social/estadisticas-escuelas`);
         const json = await res.json();
@@ -492,28 +490,98 @@ async function loadSchoolStats() {
             }
 
             body.innerHTML = '';
-            json.data.forEach(item => {
-                const total = parseInt(item.total_voto);
-                const ayudados = parseInt(item.total_ayudados || 0);
+            json.data.forEach((item, idx) => {
+                const total = parseInt(item.total_voto, 10) || 0;
+                const ayudados = parseInt(item.total_ayudados, 10) || 0;
+                const totalMesas = parseInt(item.total_mesas, 10) || 0;
                 const ratio = total > 0 ? ((ayudados / total) * 100).toFixed(1) : '0.0';
+                const schoolName = String(item.escuela || '');
+                const mesasLabel = totalMesas > 0
+                    ? `<span class="school-mesas-badge">${totalMesas} ${totalMesas === 1 ? 'mesa' : 'mesas'}</span>`
+                    : '';
 
-                body.innerHTML += `
-                    <tr style="border-bottom: 1px solid var(--border-color);">
-                        <td style="padding: 14px 16px; font-weight: 500; font-size: 13.5px;">${item.escuela}</td>
-                        <td style="padding: 14px 16px; text-align: center; font-weight: 600; font-size: 13.5px;">${total}</td>
-                        <td style="padding: 14px 16px; text-align: center; color: var(--primary-light); font-weight: 600; font-size: 13.5px;">${ayudados}</td>
-                        <td style="padding: 14px 16px; text-align: center;">
-                            <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                                <span style="font-weight: 600; font-size: 13px; min-width: 45px; text-align: right;">${ratio}%</span>
-                                <div class="progress-bar-premium" style="width: 80px;">
-                                    <div class="progress-bar-fill" style="width: ${ratio}%; background: var(--primary);"></div>
-                                </div>
+                const mainTr = document.createElement('tr');
+                mainTr.className = 'school-row-clickable';
+                mainTr.tabIndex = 0;
+                mainTr.setAttribute('role', 'button');
+                mainTr.setAttribute('aria-expanded', 'false');
+                mainTr.dataset.schoolIdx = String(idx);
+                mainTr.innerHTML = `
+                    <td style="padding: 14px 16px; font-weight: 500; font-size: 13.5px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <i data-lucide="chevron-right" class="school-chevron" style="width: 16px; height: 16px; flex-shrink: 0; color: var(--text-muted);"></i>
+                            <span>${escapeHtml(schoolName)}</span>
+                            ${mesasLabel}
+                        </div>
+                    </td>
+                    <td style="padding: 14px 16px; text-align: center; font-weight: 600; font-size: 13.5px;">${total.toLocaleString('es-AR')}</td>
+                    <td style="padding: 14px 16px; text-align: center; color: var(--primary-light); font-weight: 600; font-size: 13.5px;">${ayudados.toLocaleString('es-AR')}</td>
+                    <td style="padding: 14px 16px; text-align: center;">
+                        <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+                            <span style="font-weight: 600; font-size: 13px; min-width: 45px; text-align: right;">${ratio}%</span>
+                            <div class="progress-bar-premium" style="width: 80px;">
+                                <div class="progress-bar-fill" style="width: ${ratio}%; background: var(--primary);"></div>
                             </div>
-                        </td>
-                    </tr>
+                        </div>
+                    </td>
                 `;
+
+                const detailTr = document.createElement('tr');
+                detailTr.className = 'school-mesas-row';
+                detailTr.style.display = 'none';
+                detailTr.innerHTML = `<td colspan="4" style="padding: 0 16px 14px 16px;"><div class="school-mesas-panel"></div></td>`;
+
+                const toggleMesas = async () => {
+                    const isOpen = detailTr.style.display !== 'none';
+                    const chevron = mainTr.querySelector('.school-chevron');
+                    if (isOpen) {
+                        detailTr.style.display = 'none';
+                        mainTr.setAttribute('aria-expanded', 'false');
+                        if (chevron) chevron.classList.remove('expanded');
+                        return;
+                    }
+
+                    detailTr.style.display = 'table-row';
+                    mainTr.setAttribute('aria-expanded', 'true');
+                    if (chevron) chevron.classList.add('expanded');
+
+                    const panel = detailTr.querySelector('.school-mesas-panel');
+                    if (!panel) return;
+
+                    if (mesasCache.has(schoolName)) {
+                        renderSchoolMesasPanel(panel, mesasCache.get(schoolName));
+                        return;
+                    }
+
+                    panel.innerHTML = `<div style="padding: 12px; font-size: 12.5px; color: var(--text-muted);">Cargando mesas...</div>`;
+                    try {
+                        const mRes = await fetch(`${apiBase}/social/estadisticas-escuelas/mesas?escuela=${encodeURIComponent(schoolName)}`);
+                        const mJson = await mRes.json();
+                        if (mRes.ok && mJson.success && Array.isArray(mJson.data)) {
+                            mesasCache.set(schoolName, mJson.data);
+                            renderSchoolMesasPanel(panel, mJson.data);
+                        } else {
+                            panel.innerHTML = `<div style="padding: 12px; font-size: 12.5px; color: var(--danger);">${escapeHtml(mJson.error || 'No se pudieron cargar las mesas.')}</div>`;
+                        }
+                    } catch (err) {
+                        console.error('Error fetching mesas for school:', err);
+                        panel.innerHTML = `<div style="padding: 12px; font-size: 12.5px; color: var(--danger);">Error de conexión al cargar mesas.</div>`;
+                    }
+                };
+
+                mainTr.addEventListener('click', toggleMesas);
+                mainTr.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleMesas();
+                    }
+                });
+
+                body.appendChild(mainTr);
+                body.appendChild(detailTr);
             });
-            if (window.lucide) window.lucide.createIcons();
+
+            if (window.lucide) window.lucide.createIcons({ node: body });
         } else {
             body.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 24px; color: var(--danger);">Error al cargar estadísticas de escuelas.</td></tr>`;
         }
@@ -521,4 +589,50 @@ async function loadSchoolStats() {
         console.error('Error fetching school stats:', error);
         body.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 24px; color: var(--danger);">Error de conexión.</td></tr>`;
     }
+}
+
+function renderSchoolMesasPanel(panel, mesas) {
+    if (!mesas || mesas.length === 0) {
+        panel.innerHTML = `<div style="padding: 12px; font-size: 12.5px; color: var(--text-muted);">No hay mesas registradas para esta escuela.</div>`;
+        return;
+    }
+
+    const rowsHtml = mesas.map(m => {
+        const total = parseInt(m.total_voto, 10) || 0;
+        const ayudados = parseInt(m.total_ayudados, 10) || 0;
+        const pct = total > 0 ? ((ayudados / total) * 100).toFixed(1) : '0.0';
+        const mesaLabel = m.mesa === 'Sin mesa' ? 'Sin mesa' : `Mesa ${m.mesa}`;
+
+        return `
+            <tr>
+                <td style="padding: 8px 12px; font-weight: 600;">${escapeHtml(mesaLabel)}</td>
+                <td style="padding: 8px 12px; text-align: center; color: var(--text-secondary);">${escapeHtml(m.circuito)}</td>
+                <td style="padding: 8px 12px; text-align: center; font-weight: 600;">${total.toLocaleString('es-AR')}</td>
+                <td style="padding: 8px 12px; text-align: center; color: var(--primary-light); font-weight: 600;">${ayudados.toLocaleString('es-AR')}</td>
+                <td style="padding: 8px 12px; text-align: center;">
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+                        <span style="font-weight: 600; font-size: 12px; min-width: 42px; text-align: right;">${pct}%</span>
+                        <div class="progress-bar-premium" style="width: 70px;">
+                            <div class="progress-bar-fill" style="width: ${pct}%; background: var(--primary);"></div>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    panel.innerHTML = `
+        <table class="school-mesas-table">
+            <thead>
+                <tr>
+                    <th style="text-align: left;">Mesa</th>
+                    <th style="text-align: center;">Circuito</th>
+                    <th style="text-align: center;">Empadronados</th>
+                    <th style="text-align: center;">Asistidos</th>
+                    <th style="text-align: center;">Cobertura</th>
+                </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+        </table>
+    `;
 }

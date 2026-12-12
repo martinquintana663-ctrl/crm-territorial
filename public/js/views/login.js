@@ -22,7 +22,7 @@ export async function render(container) {
 
   await Promise.all([
     ensureStylesheet("components.css?v=6"),
-    ensureStylesheet("views.css?v=7"),
+    ensureStylesheet("views.css?v=9"),
   ]);
 
   container.innerHTML = `
