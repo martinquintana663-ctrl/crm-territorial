@@ -26,7 +26,7 @@
 
 ## Bloque 2 — Sincronización de Padrón (Altas, Cambios y Bajas Limpias)
 
-- [ ] **PADRON-01: Versionar historial electoral en `ImportarPadronController`**
+- [x] **PADRON-01: Versionar historial electoral en `ImportarPadronController`**
   - **Archivo**: [ImportarPadronController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php)
   - **Problema**: Al importar un padrón nuevo, se pisan `circuito_votacion`, `escuela_votacion` y `mesa_votacion` en `personas` sin dejar registro de la foto anterior.
   - **Fix**:
@@ -35,7 +35,7 @@
     3. Si un elector que estaba en `baja_padron` reaparece en un padrón futuro, reactivarlo en `personas` (`estado_padron = 'activo'`) sin duplicar ficha ni perder sus gestiones previas.
     4. Mantener la regla de protección de `domicilios` con `editado_manual = 1`.
 
-- [ ] **PADRON-02: Limpiar circuito, escuela y mesa cuando un votante pasa a `baja_padron`**
+- [x] **PADRON-02: Limpiar circuito, escuela y mesa cuando un votante pasa a `baja_padron`**
   - **Archivo**: [ImportarPadronController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L675-L716)
   - **Problema**: `finalizarImportacion()` actualiza `estado_padron = 'baja_padron'`, pero deja cargados `circuito_votacion`, `escuela_votacion` y `mesa_votacion` en `personas`.
   - **Fix**:
@@ -44,7 +44,7 @@
     3. Mantener intactos todos sus registros en `gestiones`, `visitas`, `entregas_beneficios`, `notas_persona` y `domicilios`.
     4. Recalcular `escuelas_votacion.activa` para la localidad sincronizada.
 
-- [ ] **PADRON-03: Exponer datos de elección en la UI de importación e historial**
+- [x] **PADRON-03: Exponer datos de elección en la UI de importación e historial**
   - **Archivos**: [personas.js](file:///d:/XAMPP/htdocs/crm_territorial/public/js/views/personas.js), [ImportarPadronController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/ImportarPadronController.php#L752-L771)
   - **Fix**:
     1. Agregar campos opcionales `Nombre de elección` y `Fecha de elección` en el modal/flujo de importación de padrón.
@@ -96,3 +96,15 @@
     1. Cambio de circuito/escuela/mesa entre dos padrones sin duplicar `personas` ni perder gestiones previas.
     2. Baja de padrón limpiando `circuito_votacion`, `escuela_votacion`, `mesa_votacion` en `personas` y preservando `persona_padron_historial`.
     3. Consulta de dashboard en rango largo (`2025 -> hoy`) vs rango cerrado en el pasado (`2025 -> 2025`), verificando que no haya doble conteo.
+
+Bloque 5 — Ordenamiento de Listados de Personas
+PER-01: Ordenar alfabéticamente de A-Z los listados de personas desde el backend
+Archivos: Revisar los controladores, servicios y repositorios responsables de devolver listados de personas.
+Fix: Modificar las consultas del backend para que todos los listados de personas se devuelvan ordenados alfabéticamente de A-Z por apellido y nombre, priorizando el apellido como primer criterio de ordenamiento.
+Criterios de aceptación:
+El backend debe devolver los resultados ordenados de forma predeterminada, sin depender del ordenamiento del frontend.
+El orden debe ser alfabético ascendente (A-Z) por apellido y luego por nombre.
+El ordenamiento debe respetar correctamente los caracteres especiales y acentuados del español.
+Aplicar el criterio de ordenamiento en todos los endpoints que devuelvan listados de personas.
+Mantener el funcionamiento de los filtros, búsquedas, paginación y demás criterios existentes.
+Verificar que el orden se mantenga correctamente al cambiar de página o aplicar filtros.

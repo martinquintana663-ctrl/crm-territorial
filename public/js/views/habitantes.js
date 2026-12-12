@@ -5,6 +5,7 @@ import { toast } from '../components/toast.js';
 
 import { apiBase } from '../config.js';
 import { escapeHtml } from '../utils/escape.js';
+import { parsePadronPdf } from '../utils/padronPdfParser.js';
 
 export async function render(container) {
     const { user } = store.getState();
@@ -35,6 +36,12 @@ export async function render(container) {
 
                         <form id="upload-form" style="display: flex; flex-direction: column; gap: 16px;">
                             <div class="form-group">
+                                <label for="organizacion-select" class="form-label" style="font-weight: 500; font-size: 13px;">Organización Destino *</label>
+                                <select id="organizacion-select" class="form-input" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer;" required>
+                                    <option value="">Cargando organizaciones...</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
                                 <label for="localidad-select" class="form-label" style="font-weight: 500; font-size: 13px;">Localidad de Referencia *</label>
                                 <select id="localidad-select" class="form-input" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer;" required>
                                     <option value="Juan Bautista Alberdi, Tucumán">Juan Bautista Alberdi, Tucumán</option>
@@ -50,11 +57,22 @@ export async function render(container) {
                                 <input type="text" id="localidad-custom" class="form-input" placeholder="Ej: Bella Vista, Tucumán">
                             </div>
 
+                            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px;">
+                                <div class="form-group" style="margin: 0;">
+                                    <label for="nombre-eleccion-input" class="form-label" style="font-weight: 500; font-size: 13px;">Nombre de Elección (opcional)</label>
+                                    <input type="text" id="nombre-eleccion-input" class="form-input" maxlength="150" placeholder="Ej: Generales 2027 - Municipio">
+                                </div>
+                                <div class="form-group" style="margin: 0;">
+                                    <label for="fecha-eleccion-input" class="form-label" style="font-weight: 500; font-size: 13px;">Fecha de Elección (opcional)</label>
+                                    <input type="date" id="fecha-eleccion-input" class="form-input">
+                                </div>
+                            </div>
+
                             <div style="border: 2px dashed var(--border-color); border-radius: var(--radius-md); padding: 40px 20px; text-align: center; background: var(--bg-surface); cursor: pointer; position: relative;" id="drop-zone">
-                                <input type="file" id="file-input" accept=".csv" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" required>
+                                <input type="file" id="file-input" accept=".csv,.pdf" multiple style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;" required>
                                 <i data-lucide="file-text" style="width: 48px; height: 48px; color: var(--text-muted); margin-bottom: 12px;"></i>
-                                <p style="font-weight: 500; margin-bottom: 4px;">Hacé clic para seleccionar o arrastrá el archivo CSV</p>
-                                <p style="font-size: 12px; color: var(--text-muted);">Solo archivos .csv de hasta 10MB</p>
+                                <p style="font-weight: 500; margin-bottom: 4px;">Hacé clic para seleccionar o arrastrá uno o varios archivos CSV / PDF</p>
+                                <p style="font-size: 12px; color: var(--text-muted);">Podés seleccionar todas las mesas juntas en PDF para importarlas en un solo lote</p>
                                 <div id="selected-file-name" style="margin-top: 12px; font-weight: 600; color: var(--primary); display: none;"></div>
                             </div>
 
@@ -177,6 +195,8 @@ export async function render(container) {
                             <thead>
                                 <tr style="border-bottom: 1px solid var(--border-color); color: var(--text-muted); font-size: 11px; text-transform: uppercase;">
                                     <th style="padding: 10px 12px;">Fecha</th>
+                                    <th style="padding: 10px 12px;">Organización</th>
+                                    <th style="padding: 10px 12px;">Elección</th>
                                     <th style="padding: 10px 12px;">Localidad</th>
                                     <th style="padding: 10px 12px;">Archivo</th>
                                     <th style="padding: 10px 12px;">Modo</th>
@@ -188,7 +208,7 @@ export async function render(container) {
                                 </tr>
                             </thead>
                             <tbody id="padrones-historial-body">
-                                <tr><td colspan="9" style="padding: 16px; text-align: center; color: var(--text-muted);">Cargando historial...</td></tr>
+                                <tr><td colspan="11" style="padding: 16px; text-align: center; color: var(--text-muted);">Cargando historial...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -222,7 +242,39 @@ export async function render(container) {
 
     document.getElementById('download-template-btn').addEventListener('click', downloadTemplate);
     document.getElementById('refresh-historial-btn').addEventListener('click', loadHistorialPadrones);
+    const orgSelect = document.getElementById('organizacion-select');
+    if (orgSelect) {
+        orgSelect.addEventListener('change', loadHistorialPadrones);
+    }
+    await loadOrganizacionesSelect();
     loadHistorialPadrones();
+}
+
+async function loadOrganizacionesSelect() {
+    const select = document.getElementById('organizacion-select');
+    if (!select) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const preselectedOrgId = params.get('org_id') || '';
+
+    try {
+        const res = await fetch(`${apiBase}/superadmin/organizaciones`);
+        const json = await res.json();
+        const orgs = Array.isArray(json.data) ? json.data : [];
+
+        if (!json.success || orgs.length === 0) {
+            select.innerHTML = `<option value="">No hay organizaciones disponibles</option>`;
+            return;
+        }
+
+        select.innerHTML = `<option value="">-- Seleccionar organización --</option>` + orgs.map(org => {
+            const selected = String(org.id) === String(preselectedOrgId) ? 'selected' : '';
+            return `<option value="${escapeHtml(org.id)}" ${selected}>${escapeHtml(org.nombre)}</option>`;
+        }).join('');
+    } catch (err) {
+        console.error('Error loading organizaciones:', err);
+        select.innerHTML = `<option value="">Error al cargar organizaciones</option>`;
+    }
 }
 
 function setupFileSelector() {
@@ -231,8 +283,12 @@ function setupFileSelector() {
     const fileNameDisplay = document.getElementById('selected-file-name');
 
     fileInput.addEventListener('change', () => {
-        if (fileInput.files.length > 0) {
+        const count = fileInput.files.length;
+        if (count === 1) {
             fileNameDisplay.textContent = `Archivo seleccionado: ${fileInput.files[0].name}`;
+            fileNameDisplay.style.display = 'block';
+        } else if (count > 1) {
+            fileNameDisplay.textContent = `${count} archivos seleccionados (${fileInput.files[0].name} + ${count - 1} más)`;
             fileNameDisplay.style.display = 'block';
         } else {
             fileNameDisplay.style.display = 'none';
@@ -261,10 +317,13 @@ function buildChunkBlob(header, rows) {
 /**
  * Upload a single chunk to the API.
  */
-async function uploadChunk(chunkBlob, localidadVal, skipGeocoding, chunkIndex, importacionId, sobreescribirDomicilios) {
+async function uploadChunk(chunkBlob, localidadVal, skipGeocoding, chunkIndex, importacionId, sobreescribirDomicilios, organizacionId) {
     const formData = new FormData();
     formData.append('archivo', chunkBlob, `chunk_${chunkIndex}.csv`);
     formData.append('localidad', localidadVal);
+    if (organizacionId) {
+        formData.append('organizacion_id', String(organizacionId));
+    }
     if (importacionId) {
         formData.append('importacion_id', String(importacionId));
     }
@@ -287,7 +346,7 @@ async function uploadChunk(chunkBlob, localidadVal, skipGeocoding, chunkIndex, i
     return await response.json();
 }
 
-async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sobreescribirDomicilios, totalFilas) {
+async function iniciarImportacionBatch(organizacionId, localidadVal, nombreArchivo, alcance, sobreescribirDomicilios, totalFilas, nombreEleccion, fechaEleccion) {
     const response = await fetch(`${apiBase}/social/importar-padron/iniciar`, {
         method: 'POST',
         headers: {
@@ -295,8 +354,11 @@ async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sob
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: JSON.stringify({
+            organizacion_id: Number(organizacionId),
             localidad: localidadVal,
             nombre_archivo: nombreArchivo,
+            nombre_eleccion: nombreEleccion || null,
+            fecha_eleccion: fechaEleccion || null,
             alcance,
             sobreescribir_domicilios: sobreescribirDomicilios ? 1 : 0,
             total_filas: totalFilas
@@ -310,7 +372,7 @@ async function iniciarImportacionBatch(localidadVal, nombreArchivo, alcance, sob
     return json.data.importacion_id;
 }
 
-async function finalizarImportacionBatch(importacionId, estado = 'completado') {
+async function finalizarImportacionBatch(importacionId, organizacionId, estado = 'completado') {
     const response = await fetch(`${apiBase}/social/importar-padron/finalizar`, {
         method: 'POST',
         headers: {
@@ -319,6 +381,7 @@ async function finalizarImportacionBatch(importacionId, estado = 'completado') {
         },
         body: JSON.stringify({
             importacion_id: importacionId,
+            organizacion_id: Number(organizacionId),
             estado
         })
     });
@@ -334,11 +397,14 @@ async function loadHistorialPadrones() {
     const tbody = document.getElementById('padrones-historial-body');
     if (!tbody) return;
 
+    const selectedOrgId = document.getElementById('organizacion-select')?.value || '';
+    const query = selectedOrgId ? `?organizacion_id=${encodeURIComponent(selectedOrgId)}` : '';
+
     try {
-        const res = await fetch(`${apiBase}/social/padrones-historial`);
+        const res = await fetch(`${apiBase}/social/padrones-historial${query}`);
         const json = await res.json();
         if (!json.success || !Array.isArray(json.data) || json.data.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="9" style="padding: 16px; text-align: center; color: var(--text-muted);">Aún no hay importaciones registradas con el historial inteligente.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="11" style="padding: 16px; text-align: center; color: var(--text-muted);">Aún no hay importaciones registradas con el historial inteligente.</td></tr>`;
             return;
         }
 
@@ -346,9 +412,21 @@ async function loadHistorialPadrones() {
             const fecha = item.created_at ? new Date(item.created_at.replace(' ', 'T')).toLocaleString('es-AR') : '-';
             const modo = item.alcance === 'localidad' ? 'Localidad completa' : 'Parcial';
             const estadoColor = item.estado === 'completado' ? 'var(--primary)' : (item.estado === 'error' ? 'var(--danger)' : 'var(--warning)');
+            const vigenteBadge = Number(item.es_vigente) === 1
+                ? `<span style="display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: rgba(16, 185, 129, 0.15); color: var(--success);">VIGENTE</span>`
+                : '';
+            const eleccionNombre = item.nombre_eleccion ? escapeHtml(item.nombre_eleccion) : '<span style="color: var(--text-muted);">Sin especificar</span>';
+            const eleccionFecha = item.fecha_eleccion ? `<div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(item.fecha_eleccion)}</div>` : '';
+            const orgNombre = item.organizacion_nombre ? escapeHtml(item.organizacion_nombre) : `#${escapeHtml(item.organizacion_id)}`;
+
             return `
                 <tr style="border-bottom: 1px solid var(--border-color);">
                     <td style="padding: 10px 12px; white-space: nowrap;">${escapeHtml(fecha)}</td>
+                    <td style="padding: 10px 12px; font-weight: 500;">${orgNombre}</td>
+                    <td style="padding: 10px 12px;">
+                        <div>${eleccionNombre}${vigenteBadge}</div>
+                        ${eleccionFecha}
+                    </td>
                     <td style="padding: 10px 12px;">${escapeHtml(item.localidad)}</td>
                     <td style="padding: 10px 12px; color: var(--text-secondary);">${escapeHtml(item.nombre_archivo)}</td>
                     <td style="padding: 10px 12px;">${escapeHtml(modo)}</td>
@@ -362,7 +440,7 @@ async function loadHistorialPadrones() {
         }).join('');
     } catch (err) {
         console.error('Error loading padrón history:', err);
-        tbody.innerHTML = `<tr><td colspan="9" style="padding: 16px; text-align: center; color: var(--danger);">No se pudo cargar el historial.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" style="padding: 16px; text-align: center; color: var(--danger);">No se pudo cargar el historial.</td></tr>`;
     }
 }
 
@@ -383,9 +461,17 @@ async function handleFormSubmit(e) {
         return;
     }
 
+    const organizacionId = document.getElementById('organizacion-select')?.value || '';
+    if (!organizacionId) {
+        toast.error('Organización faltante', 'Debe seleccionar una organización destino.');
+        return;
+    }
+
     const selectLocalidad = document.getElementById('localidad-select');
     const customInput = document.getElementById('localidad-custom');
     const skipGeoCheck = document.getElementById('skip-geocoding-check');
+    const nombreEleccion = document.getElementById('nombre-eleccion-input')?.value.trim() || '';
+    const fechaEleccion = document.getElementById('fecha-eleccion-input')?.value.trim() || '';
 
     let localidadVal = selectLocalidad.value;
     if (localidadVal === 'custom') {
@@ -416,28 +502,67 @@ async function handleFormSubmit(e) {
     let importacionId = null;
 
     try {
-        // 1. Read CSV text client-side
-        const fileText = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = (ev) => resolve(ev.target.result);
-            reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
-            reader.readAsText(fileInput.files[0], 'windows-1252');
-        });
+        const selectedFiles = Array.from(fileInput.files);
+        const hasPdf = selectedFiles.some(f => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf');
+        const hasCsv = selectedFiles.some(f => !(f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf'));
 
-        const { header, rows } = parseCsvLines(fileText);
-
-        if (rows.length === 0) {
-            toast.error('Archivo vacío', 'El CSV no contiene filas de datos.');
+        if (hasPdf && hasCsv) {
+            toast.error('Formatos mezclados', 'Seleccioná solo archivos PDF o solo archivos CSV en una misma carga.');
             return;
         }
 
+        let header = '';
+        const rows = [];
+
+        for (let fIdx = 0; fIdx < selectedFiles.length; fIdx++) {
+            const file = selectedFiles[fIdx];
+            if (hasPdf) {
+                progressLabel.textContent = `Leyendo PDF ${fIdx + 1} de ${selectedFiles.length} (${file.name})...`;
+                const parsed = await parsePadronPdf(file, (pageNum, totalPages) => {
+                    const fileProgress = ((fIdx + (pageNum / totalPages)) / selectedFiles.length) * 100;
+                    const pct = Math.round(fileProgress);
+                    progressBar.style.width = `${pct}%`;
+                    progressPct.textContent = `${pct}%`;
+                    progressLabel.textContent = `Leyendo PDF ${fIdx + 1}/${selectedFiles.length} (${file.name}) — pág. ${pageNum}/${totalPages}...`;
+                });
+                if (!header) {
+                    header = parsed.header;
+                }
+                rows.push(...parsed.rows);
+            } else {
+                const fileText = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => resolve(ev.target.result);
+                    reader.onerror = () => reject(new Error(`No se pudo leer ${file.name}.`));
+                    reader.readAsText(file, 'windows-1252');
+                });
+                const parsedCsv = parseCsvLines(fileText);
+                if (!header) {
+                    header = parsedCsv.header;
+                }
+                rows.push(...parsedCsv.rows);
+            }
+        }
+
+        if (rows.length === 0) {
+            toast.error('Archivo vacío', hasPdf ? 'No se detectaron electores legibles en los PDF seleccionados.' : 'El CSV no contiene filas de datos.');
+            return;
+        }
+
+        const batchFileName = selectedFiles.length === 1
+            ? selectedFiles[0].name
+            : `${selectedFiles.length} archivos (${selectedFiles[0].name} + ${selectedFiles.length - 1} más)`;
+
         // 2. Register batch in server
         importacionId = await iniciarImportacionBatch(
+            organizacionId,
             localidadVal,
-            fileInput.files[0].name,
+            batchFileName,
             alcanceVal,
             sobreescribirDomicilios,
-            rows.length
+            rows.length,
+            nombreEleccion,
+            fechaEleccion
         );
 
         // 3. Split into chunks
@@ -462,7 +587,7 @@ async function handleFormSubmit(e) {
             progressLabel.textContent = `Procesando lote ${i + 1} de ${chunks.length} (${rows.length} registros en total)...`;
 
             const chunkBlob = buildChunkBlob(header, chunks[i]);
-            const result = await uploadChunk(chunkBlob, localidadVal, skipGeocoding, i, importacionId, sobreescribirDomicilios);
+            const result = await uploadChunk(chunkBlob, localidadVal, skipGeocoding, i, importacionId, sobreescribirDomicilios, organizacionId);
 
             if (result.success) {
                 totalImported += result.data.imported || 0;
@@ -480,7 +605,7 @@ async function handleFormSubmit(e) {
 
         // 5. Finalize batch (detect bajas + refresh active schools)
         progressLabel.textContent = 'Finalizando sincronización y verificando bajas...';
-        const finalSummary = await finalizarImportacionBatch(importacionId, 'completado');
+        const finalSummary = await finalizarImportacionBatch(importacionId, organizacionId, 'completado');
         const totalBajas = finalSummary?.bajas || 0;
 
         // 6. Final state
@@ -507,7 +632,7 @@ async function handleFormSubmit(e) {
     } catch (error) {
         console.error('Import padrón batch failed:', error);
         if (importacionId) {
-            try { await finalizarImportacionBatch(importacionId, 'error'); } catch (_) {}
+            try { await finalizarImportacionBatch(importacionId, organizacionId, 'error'); } catch (_) {}
             loadHistorialPadrones();
         }
         progressLabel.textContent = 'Error durante el procesamiento.';

@@ -54,11 +54,11 @@ SELECT
         WHEN p.`estado_padron` = 'baja_padron' THEN 'baja_padron'
         ELSE 'activo'
     END AS `estado_en_padron`,
-    COALESCE(pi.`finished_at`, pi.`created_at`, p.`created_at`, NOW()) AS `vigente_desde`,
     CASE
-        WHEN p.`estado_padron` = 'baja_padron' THEN COALESCE(p.`updated_at`, NOW())
-        ELSE NULL
-    END AS `vigente_hasta`
+        WHEN p.`estado_padron` = 'baja_padron' THEN COALESCE(p.`updated_at`, pi.`finished_at`, pi.`created_at`, p.`created_at`, NOW())
+        ELSE COALESCE(pi.`finished_at`, pi.`created_at`, p.`created_at`, NOW())
+    END AS `vigente_desde`,
+    NULL AS `vigente_hasta`
 FROM `personas` p
 LEFT JOIN `padrones_importaciones` pi
     ON pi.`id` = p.`ultimo_padron_id`
