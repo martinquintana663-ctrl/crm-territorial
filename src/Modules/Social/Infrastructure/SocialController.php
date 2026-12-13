@@ -591,105 +591,409 @@ class SocialController {
         }
     }
 
+    private function parseDashboardDateParam(?string $raw, string $paramName): array {
+        if ($raw === null) {
+            return ['ok' => true, 'value' => null];
+        }
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return ['ok' => true, 'value' => null];
+        }
+        $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+        if (!$dt || $dt->format('Y-m-d') !== $trimmed) {
+            return ['ok' => false, 'error' => "El parámetro {$paramName} debe tener formato YYYY-MM-DD."];
+        }
+        return ['ok' => true, 'value' => $trimmed];
+    }
+
+    /**
+     * Resuelve filtros temporales, padrón de referencia y snapshot electoral para el dashboard.
+     *
+     * @return array{
+     *   fecha_desde: ?string,
+     *   fecha_hasta: ?string,
+     *   padron_id: ?int,
+     *   padron_referencia: ?array,
+     *   modo: string,
+     *   corte_electoral: string,
+     *   edad_ref_date: string,
+     *   has_historial: bool
+     * }|null
+     */
+    private function resolveDashboardFilters(\PDO $db, int $tenantId): ?array {
+        $desdeParsed = $this->parseDashboardDateParam(isset($_GET['fecha_desde']) ? (string)$_GET['fecha_desde'] : null, 'fecha_desde');
+        if (!$desdeParsed['ok']) {
+            $this->sendJson(['success' => false, 'error' => $desdeParsed['error']], 400);
+            return null;
+        }
+        $hastaParsed = $this->parseDashboardDateParam(isset($_GET['fecha_hasta']) ? (string)$_GET['fecha_hasta'] : null, 'fecha_hasta');
+        if (!$hastaParsed['ok']) {
+            $this->sendJson(['success' => false, 'error' => $hastaParsed['error']], 400);
+            return null;
+        }
+
+        $fechaDesde = $desdeParsed['value'];
+        $fechaHasta = $hastaParsed['value'];
+
+        if ($fechaDesde !== null && $fechaHasta !== null && $fechaDesde > $fechaHasta) {
+            $this->sendJson(['success' => false, 'error' => 'fecha_desde no puede ser mayor que fecha_hasta.'], 400);
+            return null;
+        }
+
+        $padronId = null;
+        $padronRef = null;
+        if (isset($_GET['padron_id']) && trim((string)$_GET['padron_id']) !== '') {
+            $rawPadronId = filter_var($_GET['padron_id'], FILTER_VALIDATE_INT);
+            if ($rawPadronId === false || $rawPadronId <= 0) {
+                $this->sendJson(['success' => false, 'error' => 'padron_id inválido.'], 400);
+                return null;
+            }
+            $padronId = (int)$rawPadronId;
+            $stmtPadron = $db->prepare("
+                SELECT id, nombre_archivo, localidad, nombre_eleccion, fecha_eleccion, es_vigente, finished_at, created_at
+                FROM padrones_importaciones
+                WHERE id = ? AND organizacion_id = ? AND estado = 'completado'
+                LIMIT 1
+            ");
+            $stmtPadron->execute([$padronId, $tenantId]);
+            $padronRef = $stmtPadron->fetch(\PDO::FETCH_ASSOC) ?: null;
+            if (!$padronRef) {
+                $this->sendJson(['success' => false, 'error' => 'El padrón de referencia solicitado no existe para esta organización.'], 404);
+                return null;
+            }
+        } else {
+            $stmtVigente = $db->prepare("
+                SELECT id, nombre_archivo, localidad, nombre_eleccion, fecha_eleccion, es_vigente, finished_at, created_at
+                FROM padrones_importaciones
+                WHERE organizacion_id = ? AND estado = 'completado' AND es_vigente = 1
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            $stmtVigente->execute([$tenantId]);
+            $padronRef = $stmtVigente->fetch(\PDO::FETCH_ASSOC) ?: null;
+        }
+
+        $stmtHasHist = $db->prepare("SELECT 1 FROM persona_padron_historial WHERE organizacion_id = ? LIMIT 1");
+        $stmtHasHist->execute([$tenantId]);
+        $hasHistorial = (bool)$stmtHasHist->fetchColumn();
+
+        $today = date('Y-m-d');
+        $nowDt = date('Y-m-d H:i:s');
+
+        if ($padronId !== null && $padronRef !== null) {
+            $isVigente = (int)($padronRef['es_vigente'] ?? 0) === 1;
+            $modo = $isVigente ? 'tiempo_real' : 'corte_historico';
+            if ($isVigente) {
+                $corteElectoral = $nowDt;
+                $edadRefDate = $today;
+            } else {
+                $corteElectoral = $padronRef['finished_at']
+                    ?: (!empty($padronRef['fecha_eleccion']) ? $padronRef['fecha_eleccion'] . ' 23:59:59' : ($padronRef['created_at'] ?: $nowDt));
+                $candidateEdadDate = !empty($padronRef['fecha_eleccion']) ? $padronRef['fecha_eleccion'] : substr($corteElectoral, 0, 10);
+                $edadRefDate = $candidateEdadDate > $today ? $today : $candidateEdadDate;
+            }
+        } elseif ($fechaHasta !== null && $fechaHasta < $today) {
+            $modo = 'corte_historico';
+            $corteElectoral = $fechaHasta . ' 23:59:59';
+            $edadRefDate = $fechaHasta;
+        } else {
+            $modo = 'tiempo_real';
+            $corteElectoral = $nowDt;
+            $edadRefDate = $today;
+        }
+
+        $padronMeta = $padronRef ? [
+            'id' => (int)$padronRef['id'],
+            'nombre_archivo' => $padronRef['nombre_archivo'],
+            'localidad' => $padronRef['localidad'],
+            'nombre_eleccion' => $padronRef['nombre_eleccion'],
+            'fecha_eleccion' => $padronRef['fecha_eleccion'],
+            'es_vigente' => (int)$padronRef['es_vigente'] === 1,
+        ] : null;
+
+        return [
+            'fecha_desde' => $fechaDesde,
+            'fecha_hasta' => $fechaHasta,
+            'padron_id' => $padronId,
+            'padron_referencia' => $padronMeta,
+            'modo' => $modo,
+            'corte_electoral' => $corteElectoral,
+            'edad_ref_date' => $edadRefDate,
+            'has_historial' => $hasHistorial,
+        ];
+    }
+
+    /**
+     * Construye condición SQL de rango temporal para una columna DATETIME/TIMESTAMP.
+     *
+     * @return array{sql: string, params: array<int, string>}
+     */
+    private function buildDateRangeCondition(string $column, ?string $fechaDesde, ?string $fechaHasta): array {
+        $clauses = [];
+        $params = [];
+        if ($fechaDesde !== null) {
+            $clauses[] = "{$column} >= ?";
+            $params[] = $fechaDesde . ' 00:00:00';
+        }
+        if ($fechaHasta !== null) {
+            $clauses[] = "{$column} <= ?";
+            $params[] = $fechaHasta . ' 23:59:59';
+        }
+        return [
+            'sql' => empty($clauses) ? '' : (' AND ' . implode(' AND ', $clauses)),
+            'params' => $params,
+        ];
+    }
+
+    /**
+     * Subconsulta derivada de personas únicas asistidas en el período
+     * (gestiones + visitas + entregas_beneficios).
+     *
+     * @return array{sql: string, params: array<int, mixed>}
+     */
+    private function buildAsistidosPeriodoSubquery(int $tenantId, ?string $fechaDesde, ?string $fechaHasta): array {
+        $gRange = $this->buildDateRangeCondition('fecha_gestion', $fechaDesde, $fechaHasta);
+        $vRange = $this->buildDateRangeCondition('fecha_visita', $fechaDesde, $fechaHasta);
+        $eRange = $this->buildDateRangeCondition('fecha_entrega', $fechaDesde, $fechaHasta);
+
+        $sql = "(
+            SELECT persona_id FROM (
+                SELECT persona_id FROM gestiones WHERE organizacion_id = ?{$gRange['sql']}
+                UNION ALL
+                SELECT persona_id FROM visitas WHERE organizacion_id = ?{$vRange['sql']}
+                UNION ALL
+                SELECT persona_id FROM entregas_beneficios WHERE organizacion_id = ?{$eRange['sql']}
+            ) asistidos_union
+            GROUP BY persona_id
+        )";
+
+        $params = array_merge(
+            [$tenantId],
+            $gRange['params'],
+            [$tenantId],
+            $vRange['params'],
+            [$tenantId],
+            $eRange['params']
+        );
+
+        return ['sql' => $sql, 'params' => $params];
+    }
+
+    /**
+     * Subconsulta derivada con la foto electoral única por persona_id al corte indicado.
+     * Si la organización no tiene historial todavía, usa personas como fallback global.
+     *
+     * @return array{sql: string, params: array<int, mixed>}
+     */
+    private function buildElectoralSnapshotSubquery(int $tenantId, bool $hasHistorial, string $corteElectoral): array {
+        if ($hasHistorial) {
+            $sql = "(
+                SELECT
+                    pph.id AS historial_id,
+                    pph.persona_id,
+                    pph.padron_importacion_id,
+                    pph.circuito_votacion,
+                    pph.escuela_votacion,
+                    pph.mesa_votacion,
+                    pph.estado_en_padron
+                FROM persona_padron_historial pph
+                INNER JOIN (
+                    SELECT persona_id, MAX(id) AS max_id
+                    FROM persona_padron_historial
+                    WHERE organizacion_id = ?
+                      AND vigente_desde <= ?
+                      AND (vigente_hasta IS NULL OR vigente_hasta > ?)
+                    GROUP BY persona_id
+                ) latest ON latest.max_id = pph.id
+            )";
+            return ['sql' => $sql, 'params' => [$tenantId, $corteElectoral, $corteElectoral]];
+        }
+
+        $sql = "(
+            SELECT
+                NULL AS historial_id,
+                p.id AS persona_id,
+                p.ultimo_padron_id AS padron_importacion_id,
+                p.circuito_votacion,
+                p.escuela_votacion,
+                p.mesa_votacion,
+                CASE WHEN p.estado_padron = 'baja_padron' THEN 'baja_padron' ELSE 'activo' END AS estado_en_padron
+            FROM personas p
+            WHERE p.organizacion_id = ?
+              AND (
+                    p.estado_padron IN ('activo', 'baja_padron')
+                    OR p.circuito_votacion IS NOT NULL
+                    OR p.escuela_votacion IS NOT NULL
+                    OR p.mesa_votacion IS NOT NULL
+              )
+        )";
+        return ['sql' => $sql, 'params' => [$tenantId]];
+    }
+
     public function obtenerEstadisticasDashboard(): void {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
 
         try {
             $db = PDOConnection::getConnection();
+            $ctx = $this->resolveDashboardFilters($db, $tenantId);
+            if ($ctx === null) {
+                return;
+            }
 
-            // 1. KPIs
-            // Total personas vigentes (excluye bajas de padrón)
-            $stmt = $db->prepare("SELECT COUNT(*) FROM personas WHERE organizacion_id = ? AND estado_padron <> 'baja_padron'");
-            $stmt->execute([$tenantId]);
-            $totalPersonas = (int)$stmt->fetchColumn();
+            $fechaDesde = $ctx['fecha_desde'];
+            $fechaHasta = $ctx['fecha_hasta'];
+            $hasHistorial = $ctx['has_historial'];
+            $corteElectoral = $ctx['corte_electoral'];
+            $edadRefDate = $ctx['edad_ref_date'];
 
-            // Total bajas de padrón
-            $stmtBajas = $db->prepare("SELECT COUNT(*) FROM personas WHERE organizacion_id = ? AND estado_padron = 'baja_padron'");
-            $stmtBajas->execute([$tenantId]);
-            $totalBajasPadron = (int)$stmtBajas->fetchColumn();
+            $snap = $this->buildElectoralSnapshotSubquery($tenantId, $hasHistorial, $corteElectoral);
+            $asistidosSub = $this->buildAsistidosPeriodoSubquery($tenantId, $fechaDesde, $fechaHasta);
 
-            // Total asistidos (with at least 1 gestion)
-            $stmt = $db->prepare("
-                SELECT COUNT(DISTINCT persona_id) 
-                FROM gestiones 
-                WHERE organizacion_id = ?
+            // 1. KPIs agregados sobre el snapshot electoral + asistidos del período (sin doble conteo)
+            $stmtKpis = $db->prepare("
+                SELECT
+                    COALESCE(SUM(CASE WHEN s.estado_en_padron = 'activo' THEN 1 ELSE 0 END), 0) AS total_personas,
+                    COALESCE(SUM(CASE WHEN s.estado_en_padron = 'baja_padron' THEN 1 ELSE 0 END), 0) AS total_bajas_padron,
+                    COALESCE(SUM(CASE WHEN s.estado_en_padron = 'activo' AND a.persona_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS votantes_alcanzados_vigentes,
+                    COALESCE(SUM(CASE WHEN s.estado_en_padron = 'baja_padron' AND a.persona_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS asistidos_baja_padron,
+                    COALESCE(SUM(CASE WHEN s.estado_en_padron = 'activo' AND a.persona_id IS NULL THEN 1 ELSE 0 END), 0) AS votantes_sin_cobertura
+                FROM {$snap['sql']} s
+                LEFT JOIN {$asistidosSub['sql']} a ON a.persona_id = s.persona_id
             ");
-            $stmt->execute([$tenantId]);
-            $totalAsistidos = (int)$stmt->fetchColumn();
+            $stmtKpis->execute(array_merge($snap['params'], $asistidosSub['params']));
+            $snapKpis = $stmtKpis->fetch(\PDO::FETCH_ASSOC) ?: [];
 
-            // Total gestiones
-            $stmt = $db->prepare("SELECT COUNT(*) FROM gestiones WHERE organizacion_id = ?");
-            $stmt->execute([$tenantId]);
-            $totalGestiones = (int)$stmt->fetchColumn();
+            $totalPersonas = (int)($snapKpis['total_personas'] ?? 0);
+            $totalBajasPadron = (int)($snapKpis['total_bajas_padron'] ?? 0);
+            $votantesAlcanzadosVigentes = (int)($snapKpis['votantes_alcanzados_vigentes'] ?? 0);
+            $asistidosBajaPadron = (int)($snapKpis['asistidos_baja_padron'] ?? 0);
+            $votantesSinCobertura = (int)($snapKpis['votantes_sin_cobertura'] ?? 0);
+
+            // Total asistidos únicos en el período (incluye personas manuales si tuvieron actividad)
+            $stmtTotalAsistidos = $db->prepare("SELECT COUNT(*) FROM {$asistidosSub['sql']} a");
+            $stmtTotalAsistidos->execute($asistidosSub['params']);
+            $totalAsistidos = (int)$stmtTotalAsistidos->fetchColumn();
+
+            // Movilidad entre padrones: asistidos vigentes cuyo circuito/escuela/mesa cambió respecto al registro activo previo
+            $movilidadPadron = 0;
+            if ($hasHistorial) {
+                $stmtMovilidad = $db->prepare("
+                    SELECT COUNT(*)
+                    FROM {$snap['sql']} s
+                    INNER JOIN {$asistidosSub['sql']} a ON a.persona_id = s.persona_id
+                    INNER JOIN persona_padron_historial prev ON prev.id = (
+                        SELECT MAX(p2.id)
+                        FROM persona_padron_historial p2
+                        WHERE p2.organizacion_id = ?
+                          AND p2.persona_id = s.persona_id
+                          AND p2.id < s.historial_id
+                          AND p2.estado_en_padron = 'activo'
+                    )
+                    WHERE s.estado_en_padron = 'activo'
+                      AND (
+                            COALESCE(TRIM(prev.circuito_votacion), '') <> COALESCE(TRIM(s.circuito_votacion), '')
+                         OR COALESCE(TRIM(prev.escuela_votacion), '') <> COALESCE(TRIM(s.escuela_votacion), '')
+                         OR COALESCE(TRIM(prev.mesa_votacion), '') <> COALESCE(TRIM(s.mesa_votacion), '')
+                      )
+                ");
+                $stmtMovilidad->execute(array_merge($snap['params'], $asistidosSub['params'], [$tenantId]));
+                $movilidadPadron = (int)$stmtMovilidad->fetchColumn();
+            }
+
+            // Contadores de actividad en el rango
+            $gRange = $this->buildDateRangeCondition('fecha_gestion', $fechaDesde, $fechaHasta);
+            $stmtGest = $db->prepare("SELECT COUNT(*) FROM gestiones WHERE organizacion_id = ?{$gRange['sql']}");
+            $stmtGest->execute(array_merge([$tenantId], $gRange['params']));
+            $totalGestiones = (int)$stmtGest->fetchColumn();
+
+            $vRange = $this->buildDateRangeCondition('fecha_visita', $fechaDesde, $fechaHasta);
+            $stmtVis = $db->prepare("SELECT COUNT(*) FROM visitas WHERE organizacion_id = ?{$vRange['sql']}");
+            $stmtVis->execute(array_merge([$tenantId], $vRange['params']));
+            $totalVisitas = (int)$stmtVis->fetchColumn();
+
+            $eRange = $this->buildDateRangeCondition('fecha_entrega', $fechaDesde, $fechaHasta);
+            $stmtEnt = $db->prepare("SELECT COUNT(*) FROM entregas_beneficios WHERE organizacion_id = ?{$eRange['sql']}");
+            $stmtEnt->execute(array_merge([$tenantId], $eRange['params']));
+            $totalEntregas = (int)$stmtEnt->fetchColumn();
 
             // Gestiones by state
+            $gJoinRange = $this->buildDateRangeCondition('g.fecha_gestion', $fechaDesde, $fechaHasta);
             $stmt = $db->prepare("
                 SELECT eg.nombre as estado, COUNT(g.id) as cantidad
                 FROM estados_gestion eg
-                LEFT JOIN gestiones g ON g.estado_id = eg.id AND g.organizacion_id = ?
+                LEFT JOIN gestiones g
+                    ON g.estado_id = eg.id
+                   AND g.organizacion_id = ?{$gJoinRange['sql']}
                 GROUP BY eg.id, eg.nombre
             ");
-            $stmt->execute([$tenantId]);
+            $stmt->execute(array_merge([$tenantId], $gJoinRange['params']));
             $gestionesEstado = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // 2. Demographics - Gender
+            // 2. Demographics - Gender (sobre electores activos del snapshot)
             $stmt = $db->prepare("
-                SELECT sexo, COUNT(*) as cantidad
-                FROM personas
-                WHERE organizacion_id = ? AND estado_padron <> 'baja_padron'
-                GROUP BY sexo
+                SELECT p.sexo, COUNT(*) as cantidad
+                FROM {$snap['sql']} s
+                INNER JOIN personas p ON p.id = s.persona_id AND p.organizacion_id = ?
+                WHERE s.estado_en_padron = 'activo'
+                GROUP BY p.sexo
             ");
-            $stmt->execute([$tenantId]);
+            $stmt->execute(array_merge($snap['params'], [$tenantId]));
             $sexoData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // Demographics - Age groups (TIMESTAMPDIFF)
+            // Demographics - Age groups (TIMESTAMPDIFF respecto a fecha de referencia)
             $stmt = $db->prepare("
-                SELECT 
+                SELECT
                     SUM(CASE WHEN edad < 18 THEN 1 ELSE 0 END) as grupo_16_17,
                     SUM(CASE WHEN edad >= 18 AND edad <= 35 THEN 1 ELSE 0 END) as grupo_18_35,
                     SUM(CASE WHEN edad >= 36 AND edad <= 60 THEN 1 ELSE 0 END) as grupo_36_60,
                     SUM(CASE WHEN edad >= 61 THEN 1 ELSE 0 END) as grupo_61_plus,
                     SUM(CASE WHEN edad IS NULL THEN 1 ELSE 0 END) as sin_edad
                 FROM (
-                    SELECT TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) as edad
-                    FROM personas
-                    WHERE organizacion_id = ? AND estado_padron <> 'baja_padron'
+                    SELECT TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, ?) as edad
+                    FROM {$snap['sql']} s
+                    INNER JOIN personas p ON p.id = s.persona_id AND p.organizacion_id = ?
+                    WHERE s.estado_en_padron = 'activo'
                 ) t
             ");
-            $stmt->execute([$tenantId]);
+            $stmt->execute(array_merge([$edadRefDate], $snap['params'], [$tenantId]));
             $edadData = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-            // 3. Circuitos stats
+            // 3. Circuitos stats (sin subconsulta correlacionada ni doble conteo)
             $stmt = $db->prepare("
-                SELECT 
-                    circuito_votacion as circuito,
+                SELECT
+                    s.circuito_votacion as circuito,
                     COUNT(*) as total,
-                    SUM(CASE WHEN (SELECT COUNT(*) FROM gestiones g WHERE g.persona_id = p.id AND g.organizacion_id = ?) > 0 THEN 1 ELSE 0 END) as asistidos
-                FROM personas p
-                WHERE p.organizacion_id = ? AND p.estado_padron <> 'baja_padron' AND p.circuito_votacion IS NOT NULL AND p.circuito_votacion != ''
-                GROUP BY p.circuito_votacion
+                    SUM(CASE WHEN a.persona_id IS NOT NULL THEN 1 ELSE 0 END) as asistidos
+                FROM {$snap['sql']} s
+                LEFT JOIN {$asistidosSub['sql']} a ON a.persona_id = s.persona_id
+                WHERE s.estado_en_padron = 'activo'
+                  AND s.circuito_votacion IS NOT NULL
+                  AND s.circuito_votacion != ''
+                GROUP BY s.circuito_votacion
                 ORDER BY total DESC
             ");
-            $stmt->execute([$tenantId, $tenantId]);
+            $stmt->execute(array_merge($snap['params'], $asistidosSub['params']));
             $circuitosData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             // 4. Gestiones by type
             $stmt = $db->prepare("
                 SELECT tg.nombre as tipo, COUNT(g.id) as cantidad
                 FROM tipos_gestion tg
-                LEFT JOIN gestiones g ON g.tipo_gestion_id = tg.id AND g.organizacion_id = ?
+                LEFT JOIN gestiones g
+                    ON g.tipo_gestion_id = tg.id
+                   AND g.organizacion_id = ?{$gJoinRange['sql']}
                 WHERE tg.organizacion_id IS NULL OR tg.organizacion_id = ?
                 GROUP BY tg.id, tg.nombre
                 HAVING cantidad > 0
                 ORDER BY cantidad DESC
             ");
-            $stmt->execute([$tenantId, $tenantId]);
+            $stmt->execute(array_merge([$tenantId], $gJoinRange['params'], [$tenantId]));
             $tiposGestionesData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // 5. Recent gestiones (last 5)
+            // 5. Recent gestiones (last 5 dentro del rango)
             $stmt = $db->prepare("
-                SELECT 
+                SELECT
                     g.id,
                     p.nombre as persona_nombre,
                     p.apellido as persona_apellido,
@@ -702,22 +1006,55 @@ class SocialController {
                 INNER JOIN personas p ON g.persona_id = p.id AND p.organizacion_id = g.organizacion_id
                 INNER JOIN tipos_gestion tg ON g.tipo_gestion_id = tg.id AND (tg.organizacion_id IS NULL OR tg.organizacion_id = g.organizacion_id)
                 INNER JOIN estados_gestion eg ON g.estado_id = eg.id
-                WHERE g.organizacion_id = ?
+                WHERE g.organizacion_id = ?{$gJoinRange['sql']}
                 ORDER BY g.fecha_gestion DESC
                 LIMIT 5
             ");
-            $stmt->execute([$tenantId]);
+            $stmt->execute(array_merge([$tenantId], $gJoinRange['params']));
             $recentGestiones = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            // 6. Padrones completados disponibles para el selector de referencia (tenant-scoped)
+            $stmtPadrones = $db->prepare("
+                SELECT
+                    id,
+                    nombre_archivo,
+                    localidad,
+                    nombre_eleccion,
+                    fecha_eleccion,
+                    es_vigente,
+                    finished_at,
+                    created_at
+                FROM padrones_importaciones
+                WHERE organizacion_id = ? AND estado = 'completado'
+                ORDER BY id DESC
+                LIMIT 30
+            ");
+            $stmtPadrones->execute([$tenantId]);
+            $padronesDisponibles = $stmtPadrones->fetchAll(\PDO::FETCH_ASSOC);
 
             $this->sendJson([
                 'success' => true,
                 'data' => [
+                    'meta' => [
+                        'modo' => $ctx['modo'],
+                        'fecha_desde' => $fechaDesde,
+                        'fecha_hasta' => $fechaHasta,
+                        'corte_electoral' => $corteElectoral,
+                        'padron_referencia' => $ctx['padron_referencia'],
+                    ],
+                    'padrones_disponibles' => $padronesDisponibles,
                     'kpis' => [
                         'total_personas' => $totalPersonas,
                         'total_bajas_padron' => $totalBajasPadron,
                         'total_asistidos' => $totalAsistidos,
-                        'cobertura_porcentaje' => $totalPersonas > 0 ? round(($totalAsistidos / $totalPersonas) * 100, 1) : 0,
+                        'votantes_alcanzados_vigentes' => $votantesAlcanzadosVigentes,
+                        'asistidos_baja_padron' => $asistidosBajaPadron,
+                        'votantes_sin_cobertura' => $votantesSinCobertura,
+                        'movilidad_padron' => $movilidadPadron,
+                        'cobertura_porcentaje' => $totalPersonas > 0 ? round(($votantesAlcanzadosVigentes / $totalPersonas) * 100, 1) : 0,
                         'total_gestiones' => $totalGestiones,
+                        'total_visitas' => $totalVisitas,
+                        'total_entregas' => $totalEntregas,
                         'estados' => $gestionesEstado
                     ],
                     'demographics' => [
@@ -740,29 +1077,41 @@ class SocialController {
 
         try {
             $db = PDOConnection::getConnection();
+            $ctx = $this->resolveDashboardFilters($db, $tenantId);
+            if ($ctx === null) {
+                return;
+            }
+
+            $snap = $this->buildElectoralSnapshotSubquery($tenantId, $ctx['has_historial'], $ctx['corte_electoral']);
+            $asistidosSub = $this->buildAsistidosPeriodoSubquery($tenantId, $ctx['fecha_desde'], $ctx['fecha_hasta']);
+
             $stmt = $db->prepare("
                 SELECT
-                    p.escuela_votacion AS escuela,
+                    s.escuela_votacion AS escuela,
                     COUNT(*) AS total_voto,
-                    COUNT(DISTINCT NULLIF(TRIM(p.mesa_votacion), '')) AS total_mesas,
-                    COUNT(ga.persona_id) AS total_ayudados
-                FROM personas p
-                LEFT JOIN (
-                    SELECT DISTINCT persona_id
-                    FROM gestiones
-                    WHERE organizacion_id = ?
-                ) ga ON ga.persona_id = p.id
-                WHERE p.organizacion_id = ?
-                  AND p.estado_padron <> 'baja_padron'
-                  AND p.escuela_votacion IS NOT NULL
-                  AND p.escuela_votacion != ''
-                GROUP BY p.escuela_votacion
+                    COUNT(DISTINCT NULLIF(TRIM(s.mesa_votacion), '')) AS total_mesas,
+                    COUNT(a.persona_id) AS total_ayudados
+                FROM {$snap['sql']} s
+                LEFT JOIN {$asistidosSub['sql']} a ON a.persona_id = s.persona_id
+                WHERE s.estado_en_padron = 'activo'
+                  AND s.escuela_votacion IS NOT NULL
+                  AND s.escuela_votacion != ''
+                GROUP BY s.escuela_votacion
                 ORDER BY total_voto DESC
             ");
-            $stmt->execute([$tenantId, $tenantId]);
+            $stmt->execute(array_merge($snap['params'], $asistidosSub['params']));
             $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            $this->sendJson(['success' => true, 'data' => $data]);
+            $this->sendJson([
+                'success' => true,
+                'meta' => [
+                    'modo' => $ctx['modo'],
+                    'fecha_desde' => $ctx['fecha_desde'],
+                    'fecha_hasta' => $ctx['fecha_hasta'],
+                    'corte_electoral' => $ctx['corte_electoral'],
+                ],
+                'data' => $data,
+            ]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
         }
@@ -780,28 +1129,31 @@ class SocialController {
 
         try {
             $db = PDOConnection::getConnection();
+            $ctx = $this->resolveDashboardFilters($db, $tenantId);
+            if ($ctx === null) {
+                return;
+            }
+
+            $snap = $this->buildElectoralSnapshotSubquery($tenantId, $ctx['has_historial'], $ctx['corte_electoral']);
+            $asistidosSub = $this->buildAsistidosPeriodoSubquery($tenantId, $ctx['fecha_desde'], $ctx['fecha_hasta']);
+
             $stmt = $db->prepare("
                 SELECT
-                    COALESCE(NULLIF(TRIM(p.mesa_votacion), ''), 'Sin mesa') AS mesa,
-                    COALESCE(NULLIF(TRIM(p.circuito_votacion), ''), '-') AS circuito,
+                    COALESCE(NULLIF(TRIM(s.mesa_votacion), ''), 'Sin mesa') AS mesa,
+                    COALESCE(NULLIF(TRIM(s.circuito_votacion), ''), '-') AS circuito,
                     COUNT(*) AS total_voto,
-                    COUNT(ga.persona_id) AS total_ayudados
-                FROM personas p
-                LEFT JOIN (
-                    SELECT DISTINCT persona_id
-                    FROM gestiones
-                    WHERE organizacion_id = ?
-                ) ga ON ga.persona_id = p.id
-                WHERE p.organizacion_id = ?
-                  AND p.estado_padron <> 'baja_padron'
-                  AND p.escuela_votacion = ?
+                    COUNT(a.persona_id) AS total_ayudados
+                FROM {$snap['sql']} s
+                LEFT JOIN {$asistidosSub['sql']} a ON a.persona_id = s.persona_id
+                WHERE s.estado_en_padron = 'activo'
+                  AND s.escuela_votacion = ?
                 GROUP BY mesa, circuito
                 ORDER BY
                     CASE WHEN mesa = 'Sin mesa' THEN 1 ELSE 0 END ASC,
                     CAST(mesa AS UNSIGNED) ASC,
                     mesa ASC
             ");
-            $stmt->execute([$tenantId, $tenantId, $escuela]);
+            $stmt->execute(array_merge($snap['params'], $asistidosSub['params'], [$escuela]));
             $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             $this->sendJson(['success' => true, 'data' => $data]);

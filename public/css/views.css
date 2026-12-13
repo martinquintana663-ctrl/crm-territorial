@@ -1208,3 +1208,32 @@ html:not([data-theme="light"]) .leaflet-container {
     color: var(--primary);
     background: var(--primary-soft);
 }
+
+/* Dashboard date presets (DASH-04) */
+.dash-preset-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.dash-preset-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.dash-preset-btn.active {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    color: var(--primary);
+    font-weight: 600;
+}
