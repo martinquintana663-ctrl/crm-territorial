@@ -58,6 +58,10 @@ class PDOConnection {
         return $baseOptions + self::buildSslOptions($sslEnabled, $sslCaPath);
     }
 
+    public static function setConnection(?PDO $pdo): void {
+        self::$pdo = $pdo;
+    }
+
     public static function getConnection(): PDO {
         if (self::$pdo !== null) {
             return self::$pdo;

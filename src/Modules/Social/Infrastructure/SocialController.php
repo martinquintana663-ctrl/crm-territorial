@@ -942,6 +942,9 @@ class SocialController {
             $sexoData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             // Demographics - Age groups (TIMESTAMPDIFF respecto a fecha de referencia)
+            $ageExpr = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                ? 'CAST((julianday(?) - julianday(p.fecha_nacimiento)) / 365.2425 AS INTEGER)'
+                : 'TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, ?)';
             $stmt = $db->prepare("
                 SELECT
                     SUM(CASE WHEN edad < 18 THEN 1 ELSE 0 END) as grupo_16_17,
@@ -950,7 +953,7 @@ class SocialController {
                     SUM(CASE WHEN edad >= 61 THEN 1 ELSE 0 END) as grupo_61_plus,
                     SUM(CASE WHEN edad IS NULL THEN 1 ELSE 0 END) as sin_edad
                 FROM (
-                    SELECT TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, ?) as edad
+                    SELECT {$ageExpr} as edad
                     FROM {$snap['sql']} s
                     INNER JOIN personas p ON p.id = s.persona_id AND p.organizacion_id = ?
                     WHERE s.estado_en_padron = 'activo'
@@ -1357,7 +1360,13 @@ class SocialController {
                 return;
             }
 
-            $votantes = $this->personaRepository->listAll(['puntero_id' => $punteroId]);
+            $estadoPadron = isset($_GET['estado_padron']) && $_GET['estado_padron'] !== ''
+                ? trim($_GET['estado_padron'])
+                : 'vigentes';
+            $votantes = $this->personaRepository->listAll([
+                'puntero_id' => $punteroId,
+                'estado_padron' => $estadoPadron
+            ]);
             $this->sendJson(['success' => true, 'data' => $votantes]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
@@ -1667,8 +1676,10 @@ class SocialController {
     }
 
     private function sendJson(array $data, int $statusCode = 200): void {
-        header('Content-Type: application/json; charset=utf-8');
-        http_response_code($statusCode);
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code($statusCode);
+        }
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     }
 

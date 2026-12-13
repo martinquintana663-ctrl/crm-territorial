@@ -354,13 +354,15 @@ class ImportarPadronController {
         $rowNumber = 1;
         $dataRowNumber = 0;
 
+        $isSqlite = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $lockClause = $isSqlite ? '' : ' FOR UPDATE';
+
         // Prepared statements for performance
         $stmtFindPersona = $db->prepare("
             SELECT id, dni, circuito_votacion, escuela_votacion, mesa_votacion, estado_padron, origen
             FROM personas
             WHERE organizacion_id = ? AND (dni_normalizado = ? OR dni = ?)
-            LIMIT 1
-            FOR UPDATE
+            LIMIT 1{$lockClause}
         ");
         $stmtHasOpenHistorial = $db->prepare("
             SELECT id
@@ -821,26 +823,30 @@ class ImportarPadronController {
 
                 // 1. Close open historial rows for active padrón voters not seen in this batch
                 $stmtCloseBajasHistorial = $db->prepare("
-                    UPDATE persona_padron_historial pph
-                    INNER JOIN personas p ON p.id = pph.persona_id AND p.organizacion_id = pph.organizacion_id
-                    SET pph.vigente_hasta = NOW()
-                    WHERE pph.organizacion_id = ?
-                      AND pph.vigente_hasta IS NULL
-                      AND p.origen = 'padron'
-                      AND p.estado_padron = 'activo'
-                      AND (p.ultimo_padron_id IS NULL OR p.ultimo_padron_id <> ?)
-                      AND (
-                          EXISTS (
-                              SELECT 1 FROM domicilios d
-                              WHERE d.persona_id = p.id
-                                AND LOWER(TRIM(d.localidad)) = LOWER(TRIM(?))
-                          )
-                          OR EXISTS (
-                              SELECT 1 FROM padrones_importaciones pi
-                              WHERE pi.id = p.ultimo_padron_id
-                                AND pi.organizacion_id = p.organizacion_id
-                                AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
-                          )
+                    UPDATE persona_padron_historial
+                    SET vigente_hasta = NOW()
+                    WHERE organizacion_id = ?
+                      AND vigente_hasta IS NULL
+                      AND EXISTS (
+                          SELECT 1 FROM personas p
+                          WHERE p.id = persona_padron_historial.persona_id
+                            AND p.organizacion_id = persona_padron_historial.organizacion_id
+                            AND p.origen = 'padron'
+                            AND p.estado_padron = 'activo'
+                            AND (p.ultimo_padron_id IS NULL OR p.ultimo_padron_id <> ?)
+                            AND (
+                                EXISTS (
+                                    SELECT 1 FROM domicilios d
+                                    WHERE d.persona_id = p.id
+                                      AND LOWER(TRIM(d.localidad)) = LOWER(TRIM(?))
+                                )
+                                OR EXISTS (
+                                    SELECT 1 FROM padrones_importaciones pi
+                                    WHERE pi.id = p.ultimo_padron_id
+                                      AND pi.organizacion_id = p.organizacion_id
+                                      AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
+                                )
+                            )
                       )
                 ");
                 $stmtCloseBajasHistorial->execute([$tenantId, $importacionId, $localidad, $localidad]);
@@ -879,25 +885,25 @@ class ImportarPadronController {
 
                 // 3. Mark baja_padron and clear electoral assignment on personas (keeping gestiones/visitas/domicilios intact)
                 $stmtBajas = $db->prepare("
-                    UPDATE personas p
-                    SET p.estado_padron = 'baja_padron',
-                        p.circuito_votacion = NULL,
-                        p.escuela_votacion = NULL,
-                        p.mesa_votacion = NULL
-                    WHERE p.organizacion_id = ?
-                      AND p.origen = 'padron'
-                      AND p.estado_padron = 'activo'
-                      AND (p.ultimo_padron_id IS NULL OR p.ultimo_padron_id <> ?)
+                    UPDATE personas
+                    SET estado_padron = 'baja_padron',
+                        circuito_votacion = NULL,
+                        escuela_votacion = NULL,
+                        mesa_votacion = NULL
+                    WHERE organizacion_id = ?
+                      AND origen = 'padron'
+                      AND estado_padron = 'activo'
+                      AND (ultimo_padron_id IS NULL OR ultimo_padron_id <> ?)
                       AND (
                           EXISTS (
                               SELECT 1 FROM domicilios d
-                              WHERE d.persona_id = p.id
+                              WHERE d.persona_id = personas.id
                                 AND LOWER(TRIM(d.localidad)) = LOWER(TRIM(?))
                           )
                           OR EXISTS (
                               SELECT 1 FROM padrones_importaciones pi
-                              WHERE pi.id = p.ultimo_padron_id
-                                AND pi.organizacion_id = p.organizacion_id
+                              WHERE pi.id = personas.ultimo_padron_id
+                                AND pi.organizacion_id = personas.organizacion_id
                                 AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
                           )
                       )
@@ -907,18 +913,18 @@ class ImportarPadronController {
 
                 // 4. Update active status of voting schools in this locality
                 $stmtSchools = $db->prepare("
-                    UPDATE escuelas_votacion e
-                    SET e.activa = CASE
+                    UPDATE escuelas_votacion
+                    SET activa = CASE
                         WHEN EXISTS (
                             SELECT 1 FROM personas p
-                            WHERE p.organizacion_id = e.organizacion_id
+                            WHERE p.organizacion_id = escuelas_votacion.organizacion_id
                               AND p.estado_padron IN ('activo', 'manual')
-                              AND p.escuela_votacion = e.nombre
+                              AND p.escuela_votacion = escuelas_votacion.nombre
                         ) THEN 1
                         ELSE 0
                     END
-                    WHERE e.organizacion_id = ?
-                      AND LOWER(TRIM(e.localidad)) = LOWER(TRIM(?))
+                    WHERE organizacion_id = ?
+                      AND LOWER(TRIM(localidad)) = LOWER(TRIM(?))
                 ");
                 $stmtSchools->execute([$tenantId, $localidad]);
 
@@ -1341,8 +1347,10 @@ class ImportarPadronController {
     }
 
     private function sendJson(array $data, int $statusCode = 200): void {
-        header('Content-Type: application/json; charset=utf-8');
-        http_response_code($statusCode);
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code($statusCode);
+        }
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     }
 }

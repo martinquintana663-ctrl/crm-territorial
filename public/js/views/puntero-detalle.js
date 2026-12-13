@@ -136,7 +136,7 @@ export async function render(container) {
             return;
         }
         searchTimeout = setTimeout(() => {
-            fetch(`${apiBase}/social/personas?search=${encodeURIComponent(term)}`)
+            fetch(`${apiBase}/social/personas?search=${encodeURIComponent(term)}&estado_padron=vigentes`)
                 .then(res => res.json())
                 .then(json => {
                     if (json.success && json.data.length > 0) {

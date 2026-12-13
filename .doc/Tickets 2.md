@@ -86,11 +86,11 @@
 
 ## Bloque 4 — Coherencia en Vistas Territoriales y Verificación
 
-- [ ] **VER-01: Ajustar vistas y filtros para respetar `baja_padron` sin romper fichas**
+- [x] **VER-01: Ajustar vistas y filtros para respetar `baja_padron` sin romper fichas**
   - **Archivos**: [habitantes.js](file:///d:/XAMPP/htdocs/crm_territorial/public/js/views/habitantes.js), [personas.js](file:///d:/XAMPP/htdocs/crm_territorial/public/js/views/personas.js), [territorio.js](file:///d:/XAMPP/htdocs/crm_territorial/public/js/views/territorio.js), [CampanaRepository.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Campanas/Infrastructure/CampanaRepository.php)
   - **Fix**: Verificar que las personas con `estado_padron = 'baja_padron'` sigan siendo consultables en su ficha histórica con badge visible (*"Baja de padrón / No vota"*), pero queden excluidas por defecto de listados operativos de votación activa y segmentación de campañas vigentes.
 
-- [ ] **VER-02: Tests unitarios y de integración para sincronización histórica y dashboard**
+- [x] **VER-02: Tests unitarios y de integración para sincronización histórica y dashboard**
   - **Ubicación**: `tests/`
   - **Fix**: Cubrir con PHPUnit los escenarios críticos:
     1. Cambio de circuito/escuela/mesa entre dos padrones sin duplicar `personas` ni perder gestiones previas.

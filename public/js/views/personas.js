@@ -999,7 +999,7 @@ async function loadDetailData(id) {
 
             // Load left panel info
             const estadoBadge = persona.estado_padron === 'baja_padron'
-                ? '<span style="background: rgba(239, 68, 68, 0.15); color: var(--danger); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">Baja Padrón</span>'
+                ? '<span style="background: rgba(239, 68, 68, 0.15); color: var(--danger); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">Baja de padrón / No vota</span>'
                 : (persona.estado_padron === 'activo'
                     ? '<span style="background: rgba(16, 185, 129, 0.15); color: #10b981; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-left: 8px; vertical-align: middle; display: inline-block;">En Padrón</span>'
                     : '');
