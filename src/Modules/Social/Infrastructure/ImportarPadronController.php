@@ -214,7 +214,7 @@ class ImportarPadronController {
         }
 
         rewind($handle);
-        $rawHeaders = fgetcsv($handle, $guard->getMaxLineBytes(), $separator);
+        $rawHeaders = fgetcsv($handle, $guard->getMaxLineBytes(), $separator, '"', '\\');
         if (!$rawHeaders) {
             fclose($handle);
             $this->sendJson(['success' => false, 'error' => 'No se pudieron leer los encabezados del archivo.'], 400);
@@ -426,7 +426,7 @@ class ImportarPadronController {
             WHERE p.organizacion_id = ? AND d.barrio_id = ? AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
         ");
 
-        while (($row = fgetcsv($handle, $guard->getMaxLineBytes(), $separator)) !== false) {
+        while (($row = fgetcsv($handle, $guard->getMaxLineBytes(), $separator, '"', '\\')) !== false) {
             $dataRowNumber++;
             $rowNumber++;
 
