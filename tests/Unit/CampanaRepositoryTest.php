@@ -55,7 +55,8 @@ class CampanaRepositoryTest extends TestCase
                 telefono TEXT,
                 fecha_nacimiento TEXT,
                 circuito_votacion TEXT,
-                escuela_votacion TEXT
+                escuela_votacion TEXT,
+                estado_padron TEXT DEFAULT 'activo'
             );
             CREATE TABLE domicilios (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
