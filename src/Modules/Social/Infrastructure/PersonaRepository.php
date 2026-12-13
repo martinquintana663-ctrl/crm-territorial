@@ -11,27 +11,53 @@ class PersonaRepository extends BaseRepository {
     protected bool $isTenantTable = true;
 
     /**
-     * Get simple list of all personas for the current tenant.
+     * Get simple list of personas for the current tenant, with optional search and limit.
      */
-    public function listSimple(): array {
+    public function listSimple(?string $search = null, ?int $limit = null): array {
         $tenantId = $this->enforceTenantContext();
-        $stmt = $this->db->prepare("
+        $params = [$tenantId];
+        $where = "WHERE organizacion_id = ?";
+
+        if ($search !== null && trim($search) !== '') {
+            $cleanSearch = trim(preg_replace('/[,.]+/', ' ', $search));
+            $cleanSearch = preg_replace('/\s+/', ' ', $cleanSearch);
+            $words = array_filter(explode(' ', $cleanSearch));
+
+            foreach ($words as $word) {
+                $searchParam = '%' . $word . '%';
+                $where .= " AND (nombre LIKE ? OR apellido LIKE ? OR dni LIKE ?)";
+                $params[] = $searchParam;
+                $params[] = $searchParam;
+                $params[] = $searchParam;
+            }
+        }
+
+        $sql = "
             SELECT id, nombre, apellido, dni 
             FROM personas 
-            WHERE organizacion_id = ? 
+            $where
             ORDER BY apellido ASC, nombre ASC
-        ");
-        $stmt->execute([$tenantId]);
+        ";
+
+        if ($limit !== null) {
+            $safeLimit = max(1, min(100, $limit));
+            $sql .= " LIMIT $safeLimit";
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
     /**
-     * List all personas matching filters for the tenant.
+     * Build shared WHERE clause and bound parameters for persona listing queries.
+     *
+     * @return array{where: string, params: array<int, mixed>, needsDomicilioJoin: bool}
      */
-    public function listAll(array $filters = []): array {
-        $tenantId = $this->enforceTenantContext();
+    private function buildListWhere(array $filters, int $tenantId): array {
         $params = [$tenantId];
         $where = "WHERE p.organizacion_id = ?";
+        $needsDomicilioJoin = false;
 
         if (!empty($filters['search'])) {
             $cleanSearch = trim(preg_replace('/[,.]+/', ' ', $filters['search']));
@@ -50,6 +76,7 @@ class PersonaRepository extends BaseRepository {
         if (!empty($filters['barrio_id'])) {
             $where .= " AND d.barrio_id = ?";
             $params[] = (int)$filters['barrio_id'];
+            $needsDomicilioJoin = true;
         }
 
         if (isset($filters['puntero_id']) && $filters['puntero_id'] !== '') {
@@ -68,12 +95,22 @@ class PersonaRepository extends BaseRepository {
         }
 
         if (!empty($filters['rango_edad'])) {
+            $today = new \DateTimeImmutable('today');
+            $todayStr = $today->format('Y-m-d');
+            $minus18Str = $today->modify('-18 years')->format('Y-m-d');
+            $minus61Str = $today->modify('-61 years')->format('Y-m-d');
+
             if ($filters['rango_edad'] === 'menor') {
-                $where .= " AND TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) < 18";
+                $where .= " AND p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento > ? AND p.fecha_nacimiento <= ?";
+                $params[] = $minus18Str;
+                $params[] = $todayStr;
             } elseif ($filters['rango_edad'] === 'electoral') {
-                $where .= " AND TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) BETWEEN 18 AND 60";
+                $where .= " AND p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento > ? AND p.fecha_nacimiento <= ?";
+                $params[] = $minus61Str;
+                $params[] = $minus18Str;
             } elseif ($filters['rango_edad'] === 'mayor') {
-                $where .= " AND TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) > 60";
+                $where .= " AND p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento <> '0000-00-00' AND p.fecha_nacimiento <= ?";
+                $params[] = $minus61Str;
             }
         }
 
@@ -91,6 +128,37 @@ class PersonaRepository extends BaseRepository {
             }
         }
 
+        return [
+            'where' => $where,
+            'params' => $params,
+            'needsDomicilioJoin' => $needsDomicilioJoin
+        ];
+    }
+
+    /**
+     * List personas matching filters with server-side pagination (limit clamped to 10..100).
+     *
+     * @return array{data: array<int, array<string, mixed>>, pagination: array{page: int, limit: int, total: int, total_pages: int}}
+     */
+    public function listPaginated(array $filters = [], int $page = 1, int $limit = 10): array {
+        $tenantId = $this->enforceTenantContext();
+        $safeLimit = max(10, min(100, $limit));
+        $safePage = max(1, $page);
+
+        ['where' => $where, 'params' => $params, 'needsDomicilioJoin' => $needsDomicilioJoin] = $this->buildListWhere($filters, $tenantId);
+
+        $countJoin = $needsDomicilioJoin ? 'LEFT JOIN domicilios d ON d.persona_id = p.id' : '';
+        $countSql = "SELECT COUNT(*) FROM personas p $countJoin $where";
+        $countStmt = $this->db->prepare($countSql);
+        $countStmt->execute($params);
+        $total = (int)$countStmt->fetchColumn();
+
+        $totalPages = max(1, (int)ceil($total / $safeLimit));
+        if ($safePage > $totalPages) {
+            $safePage = $totalPages;
+        }
+        $offset = ($safePage - 1) * $safeLimit;
+
         $sql = "
             SELECT p.*, d.calle, d.numero, d.localidad, d.origen AS domicilio_origen, d.editado_manual AS domicilio_editado_manual,
                    b.nombre AS barrio_nombre,
@@ -100,7 +168,41 @@ class PersonaRepository extends BaseRepository {
             LEFT JOIN barrios b ON d.barrio_id = b.id
             LEFT JOIN personas r ON p.puntero_id = r.id AND r.organizacion_id = p.organizacion_id
             $where
-            ORDER BY p.id DESC
+            ORDER BY p.apellido ASC, p.nombre ASC, p.id ASC
+            LIMIT $safeLimit OFFSET $offset
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+
+        return [
+            'data' => $stmt->fetchAll(),
+            'pagination' => [
+                'page' => $safePage,
+                'limit' => $safeLimit,
+                'total' => $total,
+                'total_pages' => $totalPages
+            ]
+        ];
+    }
+
+    /**
+     * List all personas matching filters for the tenant.
+     */
+    public function listAll(array $filters = []): array {
+        $tenantId = $this->enforceTenantContext();
+        ['where' => $where, 'params' => $params] = $this->buildListWhere($filters, $tenantId);
+
+        $sql = "
+            SELECT p.*, d.calle, d.numero, d.localidad, d.origen AS domicilio_origen, d.editado_manual AS domicilio_editado_manual,
+                   b.nombre AS barrio_nombre,
+                   CONCAT(r.apellido, ', ', r.nombre) AS puntero_nombre_completo
+            FROM personas p
+            LEFT JOIN domicilios d ON d.persona_id = p.id
+            LEFT JOIN barrios b ON d.barrio_id = b.id
+            LEFT JOIN personas r ON p.puntero_id = r.id AND r.organizacion_id = p.organizacion_id
+            $where
+            ORDER BY p.apellido ASC, p.nombre ASC, p.id ASC
         ";
 
         $stmt = $this->db->prepare($sql);

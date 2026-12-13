@@ -1,0 +1,15 @@
+esto si tiene el sistema
+
+inicio, métricas/dasboard , territorio free, personas, puntero político (hasta 3 punteros máximo 5) gestiones, configuración, 
+
+ no incluye encuestas y sondeo y mucho menos camapañs politicas
+
+
+ en configuración en avanzados planas y subcripciones se va, en usuarios hay que limitar a 5 usuarios,
+
+a la hora de crea organización nos pide todos los datos, falta agregar con que plan arranca 
+
+public/superadmin en configurar plan debe tener 
+
+ ve la forma de poder liminar achivos adjuntos en detalle de gestión 
+

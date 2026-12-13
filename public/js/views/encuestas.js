@@ -1320,7 +1320,7 @@ function renderOfflineForm(container, meta) {
         } else {
             // texto
             inputField = `
-                <textarea id="off-q-${q.id}" class="form-input" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:60px;" placeholder="Escriba la respuesta del ciudadano..." required></textarea>
+                <textarea id="off-q-${q.id}" class="form-input" maxlength="1000" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:60px;" placeholder="Escriba la respuesta del ciudadano..." required></textarea>
             `;
         }
 

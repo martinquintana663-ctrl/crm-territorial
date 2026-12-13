@@ -190,7 +190,10 @@ function renderSurveyForm(container, meta) {
         } else {
             // texto
             inputField = `
-                <textarea id="resp-q-${safeQId}" class="form-input" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:80px; resize:vertical;" placeholder="Escribí tu respuesta acá..." required></textarea>
+                <textarea id="resp-q-${safeQId}" class="form-input resp-q-text" maxlength="1000" data-counter="resp-q-counter-${safeQId}" style="padding-left:12px; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-primary); min-height:80px; resize:vertical;" placeholder="Escribí tu respuesta acá..." required></textarea>
+                <div style="text-align:right; font-size:11px; color:var(--text-muted); margin-top:4px;">
+                    <span id="resp-q-counter-${safeQId}">0</span> / 1000 caracteres
+                </div>
             `;
         }
 
@@ -235,6 +238,15 @@ function renderSurveyForm(container, meta) {
             parent.querySelectorAll('.star-icon').forEach(s => {
                 s.style.opacity = parseInt(s.dataset.val) <= val ? '1' : '0.3';
             });
+        });
+    });
+
+    // Character counters for free-text fields
+    container.querySelectorAll('.resp-q-text').forEach(textarea => {
+        const counterEl = document.getElementById(textarea.dataset.counter);
+        if (!counterEl) return;
+        textarea.addEventListener('input', () => {
+            counterEl.textContent = String(textarea.value.length);
         });
     });
 

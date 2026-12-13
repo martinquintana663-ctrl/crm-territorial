@@ -117,4 +117,27 @@ class EncuestaResponseValidatorTest extends TestCase
             [10 => [100 => true]]
         );
     }
+
+    public function test_validate_answers_accepts_text_up_to_1000_utf8_chars(): void
+    {
+        $exact1000 = str_repeat('ñ', EncuestaResponseValidator::MAX_TEXT_LENGTH);
+        $result = EncuestaResponseValidator::validateAndNormalizeAnswers(
+            [['pregunta_id' => 12, 'opcion_id' => null, 'respuesta_texto' => $exact1000]],
+            [12 => 'texto'],
+            []
+        );
+
+        $this->assertSame($exact1000, $result[0]['respuesta_texto']);
+    }
+
+    public function test_validate_answers_rejects_text_over_1000_chars(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $over1000 = str_repeat('a', EncuestaResponseValidator::MAX_TEXT_LENGTH + 1);
+        EncuestaResponseValidator::validateAndNormalizeAnswers(
+            [['pregunta_id' => 12, 'opcion_id' => null, 'respuesta_texto' => $over1000]],
+            [12 => 'texto'],
+            []
+        );
+    }
 }

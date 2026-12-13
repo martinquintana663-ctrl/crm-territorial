@@ -30,15 +30,40 @@ class ImportarPadronController {
     }
 
     /**
+     * Resolve target organizacion_id for SuperAdmin operations (explicit param or session fallback).
+     */
+    private function resolveTargetOrganizacionId(\PDO $db, mixed $rawOrgId): ?int {
+        if ($rawOrgId !== null && $rawOrgId !== '') {
+            $orgId = (int)$rawOrgId;
+            if ($orgId <= 0) {
+                return null;
+            }
+            $stmt = $db->prepare("SELECT id FROM organizaciones WHERE id = ? LIMIT 1");
+            $stmt->execute([$orgId]);
+            return $stmt->fetchColumn() ? $orgId : null;
+        }
+        return TenantContext::getTenantId();
+    }
+
+    /**
      * Start a tracked padrón import batch (called once before sending chunks).
      */
     public function iniciarImportacion(): void {
         $user = $this->enforceAuth();
-        $tenantId = TenantContext::getTenantId();
 
         $localidad = trim($_POST['localidad'] ?? '');
         if (empty($localidad)) {
             $this->sendJson(['success' => false, 'error' => 'Debe seleccionar o ingresar una localidad de referencia.'], 400);
+            return;
+        }
+
+        $nombreEleccionRaw = trim((string)($_POST['nombre_eleccion'] ?? ''));
+        $nombreEleccion = $nombreEleccionRaw === '' ? null : mb_substr($nombreEleccionRaw, 0, 150, 'UTF-8');
+
+        try {
+            $fechaEleccion = PadronHelper::validateFechaEleccion($_POST['fecha_eleccion'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
             return;
         }
 
@@ -55,16 +80,37 @@ class ImportarPadronController {
 
         try {
             $db = PDOConnection::getConnection();
+            $tenantId = $this->resolveTargetOrganizacionId($db, $_POST['organizacion_id'] ?? null);
+            if ($tenantId === null) {
+                $this->sendJson(['success' => false, 'error' => 'Debe seleccionar una organización válida.'], 400);
+                return;
+            }
+
+            $stmtActive = $db->prepare("
+                SELECT id FROM padrones_importaciones
+                WHERE organizacion_id = ?
+                  AND LOWER(TRIM(localidad)) = LOWER(TRIM(?))
+                  AND estado = 'en_proceso'
+                LIMIT 1
+            ");
+            $stmtActive->execute([$tenantId, $localidad]);
+            if ($stmtActive->fetchColumn()) {
+                $this->sendJson(['success' => false, 'error' => 'Ya existe una importación en curso para esta organización y localidad.'], 409);
+                return;
+            }
+
             $stmt = $db->prepare("
                 INSERT INTO padrones_importaciones (
-                    organizacion_id, usuario_id, nombre_archivo, localidad,
-                    alcance, sobreescribir_domicilios, total_filas, estado
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'en_proceso')
+                    organizacion_id, usuario_id, nombre_archivo, nombre_eleccion, fecha_eleccion,
+                    localidad, alcance, sobreescribir_domicilios, es_vigente, total_filas, estado
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'en_proceso')
             ");
             $stmt->execute([
                 $tenantId,
                 $user['id'] ?? null,
                 $nombreArchivo,
+                $nombreEleccion,
+                $fechaEleccion,
                 $localidad,
                 $alcance,
                 $sobreescribirDomicilios,
@@ -76,8 +122,11 @@ class ImportarPadronController {
                 'success' => true,
                 'data' => [
                     'importacion_id' => $importacionId,
+                    'organizacion_id' => $tenantId,
                     'alcance' => $alcance,
-                    'sobreescribir_domicilios' => $sobreescribirDomicilios === 1
+                    'sobreescribir_domicilios' => $sobreescribirDomicilios === 1,
+                    'nombre_eleccion' => $nombreEleccion,
+                    'fecha_eleccion' => $fechaEleccion
                 ]
             ]);
         } catch (\Throwable $e) {
@@ -90,7 +139,6 @@ class ImportarPadronController {
      */
     public function importarCSV(): void {
         $this->enforceAuth();
-        $tenantId = TenantContext::getTenantId();
 
         $guard = new ImportLimitsGuard();
         $geocodeBudget = new GeocodeBudget();
@@ -113,23 +161,36 @@ class ImportarPadronController {
         $importacionId = isset($_POST['importacion_id']) && $_POST['importacion_id'] !== '' ? (int)$_POST['importacion_id'] : null;
 
         $db = PDOConnection::getConnection();
+        $requestedOrgId = $_POST['organizacion_id'] ?? null;
 
         if ($importacionId !== null) {
             $stmtBatch = $db->prepare("
-                SELECT id, localidad, sobreescribir_domicilios, estado
+                SELECT id, organizacion_id, localidad, sobreescribir_domicilios, estado
                 FROM padrones_importaciones
-                WHERE id = ? AND organizacion_id = ?
+                WHERE id = ?
                 LIMIT 1
             ");
-            $stmtBatch->execute([$importacionId, $tenantId]);
+            $stmtBatch->execute([$importacionId]);
             $batch = $stmtBatch->fetch();
             if (!$batch) {
                 $this->sendJson(['success' => false, 'error' => 'Lote de importación no encontrado o sin acceso.'], 404);
                 return;
             }
+            $tenantId = (int)$batch['organizacion_id'];
+            if ($requestedOrgId !== null && $requestedOrgId !== '' && (int)$requestedOrgId !== $tenantId) {
+                $this->sendJson(['success' => false, 'error' => 'La organización no coincide con el lote de importación.'], 400);
+                return;
+            }
+            if ($batch['estado'] !== 'en_proceso') {
+                $this->sendJson(['success' => false, 'error' => 'El lote de importación ya fue finalizado o no está en proceso.'], 409);
+                return;
+            }
             $sobreescribirDomicilios = (int)$batch['sobreescribir_domicilios'] === 1;
-            if (empty($selectedLocalidad)) {
-                $selectedLocalidad = $batch['localidad'];
+        } else {
+            $tenantId = $this->resolveTargetOrganizacionId($db, $requestedOrgId);
+            if ($tenantId === null) {
+                $this->sendJson(['success' => false, 'error' => 'Debe seleccionar una organización válida.'], 400);
+                return;
             }
         }
 
@@ -153,7 +214,7 @@ class ImportarPadronController {
         }
 
         rewind($handle);
-        $rawHeaders = fgetcsv($handle, $guard->getMaxLineBytes(), $separator);
+        $rawHeaders = fgetcsv($handle, $guard->getMaxLineBytes(), $separator, '"', '\\');
         if (!$rawHeaders) {
             fclose($handle);
             $this->sendJson(['success' => false, 'error' => 'No se pudieron leer los encabezados del archivo.'], 400);
@@ -293,12 +354,33 @@ class ImportarPadronController {
         $rowNumber = 1;
         $dataRowNumber = 0;
 
+        $isSqlite = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $lockClause = $isSqlite ? '' : ' FOR UPDATE';
+
         // Prepared statements for performance
         $stmtFindPersona = $db->prepare("
-            SELECT id, dni
+            SELECT id, dni, circuito_votacion, escuela_votacion, mesa_votacion, estado_padron, origen
             FROM personas
             WHERE organizacion_id = ? AND (dni_normalizado = ? OR dni = ?)
+            LIMIT 1{$lockClause}
+        ");
+        $stmtHasOpenHistorial = $db->prepare("
+            SELECT id
+            FROM persona_padron_historial
+            WHERE organizacion_id = ? AND persona_id = ? AND vigente_hasta IS NULL
             LIMIT 1
+        ");
+        $stmtCloseHistorial = $db->prepare("
+            UPDATE persona_padron_historial
+            SET vigente_hasta = NOW()
+            WHERE organizacion_id = ? AND persona_id = ? AND vigente_hasta IS NULL
+        ");
+        $stmtInsertHistorial = $db->prepare("
+            INSERT INTO persona_padron_historial (
+                organizacion_id, persona_id, padron_importacion_id,
+                circuito_votacion, escuela_votacion, mesa_votacion,
+                estado_en_padron, vigente_desde, vigente_hasta
+            ) VALUES (?, ?, ?, ?, ?, ?, 'activo', NOW(), NULL)
         ");
         $stmtFindDomicilio = $db->prepare("
             SELECT id, calle, numero, barrio_id, localidad, latitud, longitud, origen, editado_manual
@@ -306,8 +388,9 @@ class ImportarPadronController {
             WHERE persona_id = ?
             LIMIT 1
         ");
-        $stmtFindBarrio = $db->prepare("SELECT id FROM barrios WHERE nombre = ? AND localidad = ? AND (organizacion_id IS NULL OR organizacion_id = ?) LIMIT 1");
+        $stmtFindBarrio = $db->prepare("SELECT id, nombre FROM barrios WHERE localidad = ? AND (organizacion_id IS NULL OR organizacion_id = ?) ORDER BY organizacion_id IS NULL DESC, id ASC");
         $stmtInsertBarrio = $db->prepare("INSERT INTO barrios (organizacion_id, nombre, localidad) VALUES (?, ?, ?)");
+        $barriosCache = [];
 
         $stmtInsertPersona = $db->prepare("
             INSERT INTO personas (
@@ -320,6 +403,7 @@ class ImportarPadronController {
         $stmtUpdatePersona = $db->prepare("
             UPDATE personas
             SET dni_normalizado = ?, nombre = ?, apellido = ?,
+                sexo = CASE WHEN ? IN ('M', 'F') THEN ? ELSE sexo END,
                 escuela_votacion = ?, mesa_votacion = ?, circuito_votacion = ?,
                 origen = 'padron', estado_padron = 'activo', ultimo_padron_id = ?
             WHERE id = ? AND organizacion_id = ?
@@ -344,7 +428,7 @@ class ImportarPadronController {
             WHERE p.organizacion_id = ? AND d.barrio_id = ? AND d.latitud IS NOT NULL AND d.longitud IS NOT NULL
         ");
 
-        while (($row = fgetcsv($handle, $guard->getMaxLineBytes(), $separator)) !== false) {
+        while (($row = fgetcsv($handle, $guard->getMaxLineBytes(), $separator, '"', '\\')) !== false) {
             $dataRowNumber++;
             $rowNumber++;
 
@@ -402,10 +486,10 @@ class ImportarPadronController {
 
                 $addressText = $parts[1] ?? '';
                 if (!empty($addressText)) {
-                    $calle = $addressText;
-                    if (preg_match('/(?:Barrio|B°|Ba\.|Bco)\s+([^,]+)/i', $addressText, $matches)) {
-                        $barrioNombre = trim($matches[0]);
-                    }
+                    $parsedAddr = PadronHelper::parseAddressFromCombined($addressText);
+                    $calle = $parsedAddr['calle'];
+                    $numero = $parsedAddr['numero'];
+                    $barrioNombre = $parsedAddr['barrio'];
                 }
             } else {
                 if ($colIdx['apellido_y_nombre'] !== false && !empty(trim($row[$colIdx['apellido_y_nombre']] ?? ''))) {
@@ -473,12 +557,27 @@ class ImportarPadronController {
 
                 $barrioId = null;
                 if (!empty($barrioNombre)) {
-                    $stmtFindBarrio->execute([$barrioNombre, $localidad, $tenantId]);
-                    $barrioId = $stmtFindBarrio->fetchColumn();
+                    $locKey = mb_strtolower(trim($localidad), 'UTF-8');
+                    if (!isset($barriosCache[$locKey])) {
+                        $stmtFindBarrio->execute([$localidad, $tenantId]);
+                        $barriosCache[$locKey] = $stmtFindBarrio->fetchAll(\PDO::FETCH_ASSOC);
+                    }
 
-                    if (!$barrioId) {
+                    $matchedBarrio = PadronHelper::findMatchingBarrio($barrioNombre, $barriosCache[$locKey]);
+                    if ($matchedBarrio !== null) {
+                        $barrioId = (int)$matchedBarrio['id'];
+                        if (!empty($matchedBarrio['extracted_street'])) {
+                            $extractedStreet = $matchedBarrio['extracted_street'];
+                            if ($calle === $barrioNombre || $calle === '') {
+                                $calle = $extractedStreet;
+                            } elseif (!str_contains(mb_strtoupper($calle, 'UTF-8'), mb_strtoupper($extractedStreet, 'UTF-8'))) {
+                                $calle = $extractedStreet . ' - ' . $calle;
+                            }
+                        }
+                    } else {
                         $stmtInsertBarrio->execute([$tenantId, $barrioNombre, $localidad]);
                         $barrioId = (int)$db->lastInsertId();
+                        $barriosCache[$locKey][] = ['id' => $barrioId, 'nombre' => $barrioNombre];
                     }
                 }
 
@@ -491,6 +590,13 @@ class ImportarPadronController {
 
                 if ($existingPersona) {
                     $personaId = (int)$existingPersona['id'];
+                    $wasBaja = ($existingPersona['estado_padron'] ?? '') === 'baja_padron';
+                    $electoralChanged = PadronHelper::hasElectoralDataChanged(
+                        $existingPersona,
+                        $circuito ?: null,
+                        $escuela ?: null,
+                        $mesa ?: null
+                    );
 
                     $stmtFindDomicilio->execute([$personaId]);
                     $existingDom = $stmtFindDomicilio->fetch() ?: null;
@@ -499,6 +605,8 @@ class ImportarPadronController {
                         $dni,
                         $nombre,
                         $apellido,
+                        $sexo,
+                        $sexo,
                         $escuela ?: null,
                         $mesa ?: null,
                         $circuito ?: null,
@@ -506,6 +614,22 @@ class ImportarPadronController {
                         $personaId,
                         $tenantId
                     ]);
+
+                    $stmtHasOpenHistorial->execute([$tenantId, $personaId]);
+                    $hasOpenHistorial = (bool)$stmtHasOpenHistorial->fetchColumn();
+                    if ($electoralChanged || $wasBaja || !$hasOpenHistorial) {
+                        if ($hasOpenHistorial) {
+                            $stmtCloseHistorial->execute([$tenantId, $personaId]);
+                        }
+                        $stmtInsertHistorial->execute([
+                            $tenantId,
+                            $personaId,
+                            $importacionId,
+                            $circuito ?: null,
+                            $escuela ?: null,
+                            $mesa ?: null
+                        ]);
+                    }
 
                     if (!empty($calle) && $barrioId) {
                         if (PadronHelper::shouldPreserveDomicilio($existingDom, $sobreescribirDomicilios)) {
@@ -568,6 +692,15 @@ class ImportarPadronController {
                         $importacionId
                     ]);
                     $personaId = (int)$db->lastInsertId();
+
+                    $stmtInsertHistorial->execute([
+                        $tenantId,
+                        $personaId,
+                        $importacionId,
+                        $circuito ?: null,
+                        $escuela ?: null,
+                        $mesa ?: null
+                    ]);
 
                     if (!empty($calle) && $barrioId) {
                         $coords = $this->resolveCoordinates($db, $stmtBarrioCenter, $tenantId, (int)$barrioId, $latInput, $lngInput, $calle, $localidad, $skipGeocoding, $geocodeBudget);
@@ -636,12 +769,11 @@ class ImportarPadronController {
     }
 
     /**
-     * Finalize a tracked padrón import batch: detect bajas (if full localidad sync)
-     * and refresh active voting schools for the locality.
+     * Finalize a tracked padrón import batch: detect bajas (if full localidad sync),
+     * version persona_padron_historial, and refresh active voting schools for the locality.
      */
     public function finalizarImportacion(): void {
         $this->enforceAuth();
-        $tenantId = TenantContext::getTenantId();
 
         $importacionId = (int)($_POST['importacion_id'] ?? 0);
         if ($importacionId <= 0) {
@@ -655,10 +787,10 @@ class ImportarPadronController {
         try {
             $stmt = $db->prepare("
                 SELECT * FROM padrones_importaciones
-                WHERE id = ? AND organizacion_id = ?
+                WHERE id = ?
                 LIMIT 1
             ");
-            $stmt->execute([$importacionId, $tenantId]);
+            $stmt->execute([$importacionId]);
             $batch = $stmt->fetch();
 
             if (!$batch) {
@@ -666,16 +798,71 @@ class ImportarPadronController {
                 return;
             }
 
+            $tenantId = (int)$batch['organizacion_id'];
+            $requestedOrgId = $_POST['organizacion_id'] ?? null;
+            if ($requestedOrgId !== null && $requestedOrgId !== '' && (int)$requestedOrgId !== $tenantId) {
+                $this->sendJson(['success' => false, 'error' => 'La organización no coincide con el lote de importación.'], 400);
+                return;
+            }
+
+            if ($batch['estado'] !== 'en_proceso') {
+                $this->sendJson([
+                    'success' => true,
+                    'message' => 'Sincronización de padrón ya finalizada.',
+                    'data' => $batch
+                ]);
+                return;
+            }
+
             $db->beginTransaction();
 
             $bajasCount = 0;
+            $esVigente = 0;
             if ($estadoFinal === 'completado' && $batch['alcance'] === 'localidad') {
                 $localidad = $batch['localidad'];
 
-                // Mark people from previous padrón batches of this locality who didn't appear in this batch
-                $stmtBajas = $db->prepare("
-                    UPDATE personas p
-                    SET p.estado_padron = 'baja_padron'
+                // 1. Close open historial rows for active padrón voters not seen in this batch
+                $stmtCloseBajasHistorial = $db->prepare("
+                    UPDATE persona_padron_historial
+                    SET vigente_hasta = NOW()
+                    WHERE organizacion_id = ?
+                      AND vigente_hasta IS NULL
+                      AND EXISTS (
+                          SELECT 1 FROM personas p
+                          WHERE p.id = persona_padron_historial.persona_id
+                            AND p.organizacion_id = persona_padron_historial.organizacion_id
+                            AND p.origen = 'padron'
+                            AND p.estado_padron = 'activo'
+                            AND (p.ultimo_padron_id IS NULL OR p.ultimo_padron_id <> ?)
+                            AND (
+                                EXISTS (
+                                    SELECT 1 FROM domicilios d
+                                    WHERE d.persona_id = p.id
+                                      AND LOWER(TRIM(d.localidad)) = LOWER(TRIM(?))
+                                )
+                                OR EXISTS (
+                                    SELECT 1 FROM padrones_importaciones pi
+                                    WHERE pi.id = p.ultimo_padron_id
+                                      AND pi.organizacion_id = p.organizacion_id
+                                      AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
+                                )
+                            )
+                      )
+                ");
+                $stmtCloseBajasHistorial->execute([$tenantId, $importacionId, $localidad, $localidad]);
+
+                // 2. Record open baja_padron snapshot in persona_padron_historial
+                $stmtInsertBajasHistorial = $db->prepare("
+                    INSERT INTO persona_padron_historial (
+                        organizacion_id, persona_id, padron_importacion_id,
+                        circuito_votacion, escuela_votacion, mesa_votacion,
+                        estado_en_padron, vigente_desde, vigente_hasta
+                    )
+                    SELECT
+                        p.organizacion_id, p.id, ?,
+                        NULL, NULL, NULL,
+                        'baja_padron', NOW(), NULL
+                    FROM personas p
                     WHERE p.organizacion_id = ?
                       AND p.origen = 'padron'
                       AND p.estado_padron = 'activo'
@@ -694,33 +881,86 @@ class ImportarPadronController {
                           )
                       )
                 ");
+                $stmtInsertBajasHistorial->execute([$importacionId, $tenantId, $importacionId, $localidad, $localidad]);
+
+                // 3. Mark baja_padron and clear electoral assignment on personas (keeping gestiones/visitas/domicilios intact)
+                $stmtBajas = $db->prepare("
+                    UPDATE personas
+                    SET estado_padron = 'baja_padron',
+                        circuito_votacion = NULL,
+                        escuela_votacion = NULL,
+                        mesa_votacion = NULL
+                    WHERE organizacion_id = ?
+                      AND origen = 'padron'
+                      AND estado_padron = 'activo'
+                      AND (ultimo_padron_id IS NULL OR ultimo_padron_id <> ?)
+                      AND (
+                          EXISTS (
+                              SELECT 1 FROM domicilios d
+                              WHERE d.persona_id = personas.id
+                                AND LOWER(TRIM(d.localidad)) = LOWER(TRIM(?))
+                          )
+                          OR EXISTS (
+                              SELECT 1 FROM padrones_importaciones pi
+                              WHERE pi.id = personas.ultimo_padron_id
+                                AND pi.organizacion_id = personas.organizacion_id
+                                AND LOWER(TRIM(pi.localidad)) = LOWER(TRIM(?))
+                          )
+                      )
+                ");
                 $stmtBajas->execute([$tenantId, $importacionId, $localidad, $localidad]);
                 $bajasCount = $stmtBajas->rowCount();
 
-                // Update active status of voting schools in this locality
+                // 4. Update active status of voting schools in this locality
                 $stmtSchools = $db->prepare("
-                    UPDATE escuelas_votacion e
-                    SET e.activa = CASE
+                    UPDATE escuelas_votacion
+                    SET activa = CASE
                         WHEN EXISTS (
                             SELECT 1 FROM personas p
-                            WHERE p.organizacion_id = e.organizacion_id
+                            WHERE p.organizacion_id = escuelas_votacion.organizacion_id
                               AND p.estado_padron IN ('activo', 'manual')
-                              AND p.escuela_votacion = e.nombre
+                              AND p.escuela_votacion = escuelas_votacion.nombre
                         ) THEN 1
                         ELSE 0
                     END
-                    WHERE e.organizacion_id = ?
-                      AND LOWER(TRIM(e.localidad)) = LOWER(TRIM(?))
+                    WHERE organizacion_id = ?
+                      AND LOWER(TRIM(localidad)) = LOWER(TRIM(?))
                 ");
                 $stmtSchools->execute([$tenantId, $localidad]);
+
+                // 5. Mark this batch as the current active padrón for (organizacion_id, localidad)
+                $stmtClearVigente = $db->prepare("
+                    UPDATE padrones_importaciones
+                    SET es_vigente = 0
+                    WHERE organizacion_id = ?
+                      AND LOWER(TRIM(localidad)) = LOWER(TRIM(?))
+                      AND id <> ?
+                ");
+                $stmtClearVigente->execute([$tenantId, $localidad, $importacionId]);
+                $esVigente = 1;
+            } elseif ($estadoFinal === 'completado') {
+                // Partial batch only becomes vigente if no active padrón exists yet for this locality
+                $stmtHasVigente = $db->prepare("
+                    SELECT id FROM padrones_importaciones
+                    WHERE organizacion_id = ?
+                      AND LOWER(TRIM(localidad)) = LOWER(TRIM(?))
+                      AND es_vigente = 1
+                    LIMIT 1
+                ");
+                $stmtHasVigente->execute([$tenantId, $batch['localidad']]);
+                $esVigente = $stmtHasVigente->fetchColumn() ? 0 : 1;
+            }
+
+            if ($estadoFinal === 'completado') {
+                $this->consolidateBarrios($db, $tenantId, $batch['localidad']);
             }
 
             $stmtClose = $db->prepare("
                 UPDATE padrones_importaciones
-                SET bajas = ?, estado = ?, finished_at = NOW()
+                SET bajas = ?, estado = ?, es_vigente = ?, finished_at = NOW()
                 WHERE id = ? AND organizacion_id = ?
             ");
-            $stmtClose->execute([$bajasCount, $estadoFinal, $importacionId, $tenantId]);
+            $stmtClose->execute([$bajasCount, $estadoFinal, $esVigente, $importacionId, $tenantId]);
 
             $db->commit();
 
@@ -747,23 +987,117 @@ class ImportarPadronController {
     }
 
     /**
-     * List recent padrón imports for the active organization.
+     * Consolidate duplicate/typo/street-suffixed tenant barrios for a locality after batch completion.
+     * Moves any street suffix into domicilios.calle, repoints domicilios/referentes, and deletes orphan duplicates.
+     */
+    private function consolidateBarrios(\PDO $db, int $tenantId, string $localidad): void {
+        $stmtList = $db->prepare("
+            SELECT b.id, b.organizacion_id, b.nombre, COUNT(d.id) AS uso_count
+            FROM barrios b
+            LEFT JOIN domicilios d ON d.barrio_id = b.id
+            WHERE (b.organizacion_id IS NULL OR b.organizacion_id = ?)
+              AND LOWER(TRIM(b.localidad)) = LOWER(TRIM(?))
+            GROUP BY b.id, b.organizacion_id, b.nombre
+            ORDER BY (b.organizacion_id IS NULL) DESC, uso_count DESC, CHAR_LENGTH(b.nombre) ASC, b.id ASC
+        ");
+        $stmtList->execute([$tenantId, $localidad]);
+        $rows = $stmtList->fetchAll(\PDO::FETCH_ASSOC);
+
+        if (count($rows) <= 1) {
+            return;
+        }
+
+        // First collect canonical rows (prioritizing high-usage and shorter names)
+        $canonical = [];
+        $merges = [];
+
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            $isTenantOwned = $row['organizacion_id'] !== null && (int)$row['organizacion_id'] === $tenantId;
+            $nombre = trim((string)$row['nombre']);
+
+            if ($isTenantOwned) {
+                $match = PadronHelper::findMatchingBarrio($nombre, $canonical);
+                if ($match !== null && (int)$match['id'] !== $id) {
+                    $merges[] = [
+                        'from_id' => $id,
+                        'from_name' => $nombre,
+                        'to_id' => (int)$match['id'],
+                        'extracted_street' => $match['extracted_street'],
+                    ];
+                    continue;
+                }
+            }
+
+            $canonical[] = ['id' => $id, 'nombre' => $nombre];
+        }
+
+        if (empty($merges)) {
+            return;
+        }
+
+        $stmtMoveStreet = $db->prepare("
+            UPDATE domicilios d
+            INNER JOIN personas p ON d.persona_id = p.id
+            SET d.calle = CASE
+                WHEN d.calle = ? OR d.calle IS NULL OR TRIM(d.calle) = '' THEN ?
+                ELSE CONCAT(?, ' - ', d.calle)
+            END
+            WHERE p.organizacion_id = ? AND d.barrio_id = ?
+        ");
+        $stmtRepointDom = $db->prepare("
+            UPDATE domicilios d
+            INNER JOIN personas p ON d.persona_id = p.id
+            SET d.barrio_id = ?
+            WHERE p.organizacion_id = ? AND d.barrio_id = ?
+        ");
+        $stmtRepointRef = $db->prepare("
+            UPDATE referentes
+            SET barrio_id = ?
+            WHERE organizacion_id = ? AND barrio_id = ?
+        ");
+        $stmtDeleteOrphan = $db->prepare("
+            DELETE FROM barrios
+            WHERE id = ? AND organizacion_id = ?
+              AND NOT EXISTS (SELECT 1 FROM domicilios WHERE barrio_id = barrios.id)
+              AND NOT EXISTS (SELECT 1 FROM referentes WHERE barrio_id = barrios.id)
+        ");
+
+        foreach ($merges as $m) {
+            if (!empty($m['extracted_street'])) {
+                $stmtMoveStreet->execute([$m['from_name'], $m['extracted_street'], $m['extracted_street'], $tenantId, $m['from_id']]);
+            }
+            $stmtRepointDom->execute([$m['to_id'], $tenantId, $m['from_id']]);
+            $stmtRepointRef->execute([$m['to_id'], $tenantId, $m['from_id']]);
+            $stmtDeleteOrphan->execute([$m['from_id'], $tenantId]);
+        }
+    }
+
+    /**
+     * List recent padrón imports (optionally filtered by organizacion_id).
      */
     public function listarHistorial(): void {
         $this->enforceAuth();
-        $tenantId = TenantContext::getTenantId();
 
         try {
             $db = PDOConnection::getConnection();
-            $stmt = $db->prepare("
-                SELECT pi.*, CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
+            $requestedOrgId = $_GET['organizacion_id'] ?? null;
+
+            $sql = "
+                SELECT pi.*, o.nombre AS organizacion_nombre, CONCAT(u.nombre, ' ', u.apellido) AS usuario_nombre
                 FROM padrones_importaciones pi
-                LEFT JOIN usuarios u ON pi.usuario_id = u.id AND u.organizacion_id = pi.organizacion_id
-                WHERE pi.organizacion_id = ?
-                ORDER BY pi.id DESC
-                LIMIT 20
-            ");
-            $stmt->execute([$tenantId]);
+                LEFT JOIN organizaciones o ON pi.organizacion_id = o.id
+                LEFT JOIN usuarios u ON pi.usuario_id = u.id
+            ";
+            $params = [];
+            if ($requestedOrgId !== null && $requestedOrgId !== '') {
+                $sql .= " WHERE pi.organizacion_id = ? ";
+                $params[] = (int)$requestedOrgId;
+            }
+            $sql .= " ORDER BY pi.id DESC LIMIT 30";
+
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
             $this->sendJson(['success' => true, 'data' => $stmt->fetchAll()]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'ImportarPadronController'), 500);
@@ -1013,8 +1347,10 @@ class ImportarPadronController {
     }
 
     private function sendJson(array $data, int $statusCode = 200): void {
-        header('Content-Type: application/json; charset=utf-8');
-        http_response_code($statusCode);
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+            http_response_code($statusCode);
+        }
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     }
 }

@@ -915,11 +915,14 @@ async function loadContactosTab(container) {
                     ${conts.map(c => {
                         const edad = c.fecha_nacimiento ? calculateAge(c.fecha_nacimiento) + ' años' : 'S/D';
                         const domicilio = c.barrio_nombre ? `${c.calle || ''} ${c.numero || ''} (${c.barrio_nombre})` : 'Domicilio no registrado';
+        const bajaBadge = c.estado_padron === 'baja_padron'
+                            ? '<span style="background: rgba(239, 68, 68, 0.15); color: var(--danger); padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: middle;">Baja de padrón / No vota</span>'
+                            : '';
                         return `
                         <div style="position:relative; padding:16px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px; display:flex; justify-content:space-between; align-items:center;">
                             <div>
                                 <h4 style="margin:0 0 6px 0; font-family:'Outfit'; font-size:16px; font-weight:600; color:var(--text-primary);">
-                                    ${escapeHtml(c.persona_nombre)} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">(DNI: ${escapeHtml(c.dni)})</span>
+                                    ${escapeHtml(c.persona_nombre)} <span style="font-size:12px; font-weight:400; color:var(--text-muted);">(DNI: ${escapeHtml(c.dni)})</span> ${bajaBadge}
                                 </h4>
                                 <div style="display:flex; gap:12px; align-items:center; font-size:13px; color:var(--text-secondary); margin-bottom:8px;">
                                     <span style="display:flex; align-items:center; gap:4px;"><i data-lucide="map" style="width:14px; height:14px; color:var(--primary);"></i> Circuito: <strong style="color:var(--text-primary);">${escapeHtml(c.circuito_votacion || 'S/D')}</strong></span>
@@ -1043,8 +1046,8 @@ async function loadSegmentacionTab(container) {
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:24px;"><div class="btn-spinner" style="margin:0 auto;"></div></td></tr>`;
 
         try {
-            // Re-use core citizen search API with filtering params
-            const res = await fetch(`${apiBase}/social/personas?q=`);
+            // Re-use core citizen search API excluding baja_padron for active campaign segmentation
+            const res = await fetch(`${apiBase}/social/personas?estado_padron=vigentes`);
             const json = await res.json();
             let people = json.data || [];
 
@@ -1234,9 +1237,9 @@ async function loadMapaTab(container) {
 
         markersGroup = L.featureGroup().addTo(campanaMap);
 
-        // Fetch contacts geolocations from database
+        // Fetch contacts geolocations from database (exclude baja_padron)
         try {
-            const res = await fetch(`${apiBase}/social/personas?q=`);
+            const res = await fetch(`${apiBase}/social/personas?estado_padron=vigentes`);
             const json = await res.json();
             const people = json.data || [];
 
@@ -1506,15 +1509,20 @@ function handleRegisterContactModal() {
                 foundPersonaId = null;
 
                 try {
-                    const res = await fetch(`${apiBase}/social/personas?q=${encodeURIComponent(dni)}`);
+                    const res = await fetch(`${apiBase}/social/personas?search=${encodeURIComponent(dni)}`);
                     const json = await res.json();
                     const matched = json.data || [];
                     
                     if (matched.length > 0) {
                         const p = matched[0];
-                        foundPersonaId = p.id;
-                        infoDiv.style.color = 'var(--success)';
-                        infoDiv.innerHTML = `<i data-lucide="check-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Encontrado: ${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)}`;
+                        if (p.estado_padron === 'baja_padron') {
+                            infoDiv.style.color = 'var(--danger)';
+                            infoDiv.innerHTML = `<i data-lucide="alert-triangle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> ${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)} figura como Baja de padrón / No vota.`;
+                        } else {
+                            foundPersonaId = p.id;
+                            infoDiv.style.color = 'var(--success)';
+                            infoDiv.innerHTML = `<i data-lucide="check-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> Encontrado: ${escapeHtml(p.nombre)} ${escapeHtml(p.apellido)}`;
+                        }
                     } else {
                         infoDiv.style.color = 'var(--danger)';
                         infoDiv.innerHTML = `<i data-lucide="x-circle" style="width:14px; height:14px; display:inline; vertical-align:middle;"></i> DNI no encontrado en el padrón.`;

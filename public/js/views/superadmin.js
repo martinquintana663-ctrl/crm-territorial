@@ -246,6 +246,9 @@ export async function render(container) {
                 </td>
                 <td style="padding: 14px 16px; text-align: center;">
                     <div style="display: flex; justify-content: center; gap: 6px; align-items: center;">
+                        <a href="/habitantes?org_id=${o.id}" data-link class="btn btn-view" style="padding: 6px 10px; font-size: 12px; background: rgba(59, 130, 246, 0.12); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.25); text-decoration: none; display: inline-flex; align-items: center;" title="Importar Padrón de ${o.nombre}">
+                            <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px; margin: 0;"></i>
+                        </a>
                         <button class="btn btn-view btn-toggle-status" data-id="${o.id}" data-estado="${o.estado}" data-action="activo" style="padding: 6px 10px; font-size: 12px; background: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid rgba(16, 185, 129, 0.2);" title="Habilitar Organización">
                             <i data-lucide="check" style="width: 14px; height: 14px; margin: 0;"></i>
                         </button>

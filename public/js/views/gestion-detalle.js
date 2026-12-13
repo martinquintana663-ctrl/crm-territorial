@@ -15,6 +15,7 @@ export async function render(root) {
 
     // HTML Structure
     root.innerHTML = `
+        <main class="main-content">
         <div class="view-header" style="display: flex; gap: 16px; align-items: center; margin-bottom: 24px;">
             <button class="btn btn-secondary" id="btn-volver" style="padding: 8px 12px; display: flex; align-items: center; gap: 8px;">
                 <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i> Volver
@@ -94,6 +95,7 @@ export async function render(root) {
         <div id="loading-spinner" style="text-align: center; padding: 40px; color: var(--text-muted);">
             Cargando información...
         </div>
+        </main>
     `;
 
     if (window.lucide) window.lucide.createIcons();

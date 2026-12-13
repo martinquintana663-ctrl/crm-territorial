@@ -18,7 +18,7 @@ class RolesRepository extends BaseRepository {
         $stmt = $this->db->prepare("
             SELECT id, nombre, descripcion, organizacion_id 
             FROM roles 
-            WHERE organizacion_id = ? OR organizacion_id IS NULL
+            WHERE (organizacion_id = ? OR (organizacion_id IS NULL AND id != 1))
             ORDER BY organizacion_id ASC, nombre ASC
         ");
         $stmt->execute([$tenantId]);
@@ -41,7 +41,7 @@ class RolesRepository extends BaseRepository {
         $stmt = $this->db->prepare("
             SELECT id, nombre, descripcion, organizacion_id 
             FROM roles 
-            WHERE id = ? AND (organizacion_id = ? OR organizacion_id IS NULL)
+            WHERE id = ? AND (organizacion_id = ? OR (organizacion_id IS NULL AND id != 1))
         ");
         $stmt->execute([$id, $tenantId]);
         $role = $stmt->fetch();

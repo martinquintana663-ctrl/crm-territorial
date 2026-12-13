@@ -451,19 +451,30 @@ class CampanaRepository extends BaseRepository {
         $tenantId = $this->requireTenantId();
         $this->assertCampanaOwnership($campanaId, $tenantId);
 
+        $stmtCampEstado = $this->db->prepare("SELECT estado FROM campanas WHERE id = ? AND organizacion_id = ?");
+        $stmtCampEstado->execute([$campanaId, $tenantId]);
+        $campEstado = (string)$stmtCampEstado->fetchColumn();
+        $bajaFilter = ($campEstado !== 'finalizada') ? " AND p.estado_padron <> 'baja_padron'" : '';
+
         // 1. Total Contactos Realizados
-        $stmtCont = $this->db->prepare("SELECT COUNT(*) FROM campanas_contactos WHERE campana_id = ?");
-        $stmtCont->execute([$campanaId]);
+        $stmtCont = $this->db->prepare("
+            SELECT COUNT(*)
+            FROM campanas_contactos cc
+            INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
+            WHERE cc.campana_id = ?{$bajaFilter}
+        ");
+        $stmtCont->execute([$tenantId, $campanaId]);
         $totalContactos = (int)$stmtCont->fetchColumn();
 
         // 2. Votos Comprometidos breakdown
         $stmtVotos = $this->db->prepare("
-            SELECT voto_comprometido, COUNT(*) AS cantidad
-            FROM campanas_contactos
-            WHERE campana_id = ?
-            GROUP BY voto_comprometido
+            SELECT cc.voto_comprometido, COUNT(*) AS cantidad
+            FROM campanas_contactos cc
+            INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
+            WHERE cc.campana_id = ?{$bajaFilter}
+            GROUP BY cc.voto_comprometido
         ");
-        $stmtVotos->execute([$campanaId]);
+        $stmtVotos->execute([$tenantId, $campanaId]);
         $votosBreakdown = $stmtVotos->fetchAll(\PDO::FETCH_ASSOC);
 
         // 3. Cobertura de Barrios (linked citizens' neighborhoods)
@@ -473,7 +484,7 @@ class CampanaRepository extends BaseRepository {
             INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
             INNER JOIN domicilios d ON d.persona_id = p.id
             INNER JOIN barrios b ON d.barrio_id = b.id
-            WHERE cc.campana_id = ?
+            WHERE cc.campana_id = ?{$bajaFilter}
             GROUP BY b.nombre
             ORDER BY total_alcanzados DESC
         ");
@@ -495,12 +506,13 @@ class CampanaRepository extends BaseRepository {
             SELECT u.nombre, u.apellido, COUNT(cc.id) AS contactos_realizados
             FROM campanas_contactos cc
             INNER JOIN usuarios u ON cc.usuario_id = u.id AND u.organizacion_id = ?
-            WHERE cc.campana_id = ?
+            INNER JOIN personas p ON cc.persona_id = p.id AND p.organizacion_id = ?
+            WHERE cc.campana_id = ?{$bajaFilter}
             GROUP BY u.id, u.nombre, u.apellido
             ORDER BY contactos_realizados DESC
             LIMIT 10
         ");
-        $stmtRend->execute([$tenantId, $campanaId]);
+        $stmtRend->execute([$tenantId, $tenantId, $campanaId]);
         $militantesRend = $stmtRend->fetchAll(\PDO::FETCH_ASSOC);
 
         // 6. Actividades Recientes
@@ -520,7 +532,7 @@ class CampanaRepository extends BaseRepository {
             SELECT cc.*, 
                    CONCAT(u.nombre, ' ', u.apellido) AS responsable_nombre, 
                    CONCAT(p.nombre, ' ', p.apellido) AS persona_nombre, 
-                   p.dni, p.telefono, p.fecha_nacimiento, p.circuito_votacion, p.escuela_votacion,
+                   p.dni, p.telefono, p.fecha_nacimiento, p.circuito_votacion, p.escuela_votacion, p.estado_padron,
                    d.calle, d.numero, b.nombre AS barrio_nombre
             FROM campanas_contactos cc
             INNER JOIN usuarios u ON cc.usuario_id = u.id AND u.organizacion_id = ?

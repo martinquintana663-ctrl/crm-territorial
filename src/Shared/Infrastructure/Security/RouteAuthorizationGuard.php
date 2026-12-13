@@ -71,6 +71,7 @@ class RouteAuthorizationGuard
         'App\Modules\Social\Infrastructure\SocialController::crearVisitaPersona' => ['permission' => 'personas.crear', 'module' => 'personas'],
         'App\Modules\Social\Infrastructure\SocialController::listarEtiquetas' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'punteros']],
         'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasEscuelas' => ['permission' => null, 'module' => 'dashboard'],
+        'App\Modules\Social\Infrastructure\SocialController::obtenerMesasPorEscuela' => ['permission' => null, 'module' => 'dashboard'],
         'App\Modules\Social\Infrastructure\SocialController::obtenerEstadisticasDashboard' => ['permission' => null, 'module' => 'dashboard'],
         'App\Modules\Social\Infrastructure\SocialController::listarCircuitos' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio', 'campanas', 'dashboard']],
 
