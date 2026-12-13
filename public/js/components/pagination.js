@@ -1,11 +1,12 @@
 /* REUSABLE PAGINATION COMPONENT - CRM TERRITORIAL */
 
 export class Pagination {
-    constructor({ containerId, onChange, defaultSize = 10 }) {
+    constructor({ containerId, onChange, defaultSize = 10, pageSizeOptions = [10, 50, 100, 1000, 'all'] }) {
         this.containerId = containerId;
         this.onChange = onChange;
         this.currentPage = 1;
         this.pageSize = defaultSize;
+        this.pageSizeOptions = pageSizeOptions;
         this.totalItems = 0;
     }
 
@@ -36,7 +37,7 @@ export class Pagination {
             this.currentPage = totalPages;
         }
 
-        const options = [10, 50, 100, 1000, 'all'];
+        const options = this.pageSizeOptions;
         let optionsHtml = '';
         options.forEach(opt => {
             const label = opt === 'all' ? 'Todos' : opt;

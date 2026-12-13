@@ -8,6 +8,7 @@ namespace App\Modules\Encuestas\Application;
  */
 class EncuestaResponseValidator
 {
+    public const MAX_TEXT_LENGTH = 1000;
     /**
      * Returns true if the survey is active and within its inclusive DATE window.
      */
@@ -85,7 +86,10 @@ class EncuestaResponseValidator
                 if (!is_scalar($r['respuesta_texto'])) {
                     throw new \InvalidArgumentException('Texto de respuesta inválido.');
                 }
-                $trimmed = trim((string) $r['respuesta_texto']);
+                $trimmed = trim(str_replace("\0", '', (string) $r['respuesta_texto']));
+                if (mb_strlen($trimmed, 'UTF-8') > self::MAX_TEXT_LENGTH) {
+                    throw new \InvalidArgumentException('La respuesta de texto no puede superar los ' . self::MAX_TEXT_LENGTH . ' caracteres.');
+                }
                 $respText = $trimmed !== '' ? $trimmed : null;
             }
 

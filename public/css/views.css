@@ -854,6 +854,7 @@
 }
 .swal2-overflow-visible .swal2-html-container {
     overflow: visible !important;
+    z-index: 2 !important;
 }
 
 /* Dark mode styling for OpenStreetMap Leaflet tiles */
@@ -891,6 +892,7 @@ html:not([data-theme="light"]) .leaflet-container {
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
+    z-index: 2 !important;
     color: var(--text-primary) !important;
     font-size: 14px !important;
     line-height: 1.5 !important;

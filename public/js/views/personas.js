@@ -12,7 +12,7 @@ let currentSubView = 'list';
 let selectedPersonaId = null;
 let activeBarrioId = null;
 let personasPagination = null;
-let allPersonas = [];
+let personasLoadSeq = 0;
 
 export async function render(container) {
     const { user } = store.getState();
@@ -93,16 +93,14 @@ async function renderList(target) {
                     <i data-lucide="sliders"></i>
                     <span>Filtros Avanzados</span>
                 </button>
+                <button id="btn-clear-filters" type="button" class="btn" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-secondary); display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 16px;" title="Borrar filtros">
+                    <i data-lucide="rotate-ccw"></i>
+                    <span>Borrar filtros</span>
+                </button>
             </div>
 
             <!-- Expandable Filter Panel -->
             <div id="advanced-filters-panel" class="glass-card" style="display: none; padding: 20px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; border: 1px dashed var(--border-color);">
-                <div class="form-group" style="margin: 0;">
-                    <label class="form-label" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary);">Barrio</label>
-                    <select id="filter-barrio" class="form-input" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer; height: 40px; padding-left: 12px; margin: 0;">
-                        <option value="">Todos los Barrios</option>
-                    </select>
-                </div>
                 <div class="form-group" style="margin: 0;">
                     <label class="form-label" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary);">Circuito</label>
                     <select id="filter-circuito" class="form-input" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer; height: 40px; padding-left: 12px; margin: 0;">
@@ -177,16 +175,16 @@ async function renderList(target) {
 
     if (window.lucide) window.lucide.createIcons();
 
-    // Initialize paginator
-    if (!personasPagination) {
-        personasPagination = new Pagination({
-            containerId: 'personas-pagination',
-            onChange: () => renderPersonasTable(allPersonas)
-        });
-    }
+    // Initialize paginator (server-side: 10, 20, 50, 100)
+    personasPagination = new Pagination({
+        containerId: 'personas-pagination',
+        defaultSize: 10,
+        pageSizeOptions: [10, 20, 50, 100],
+        onChange: () => loadPersonasTable(undefined, false)
+    });
 
     // Load data
-    await loadPersonasTable('');
+    await loadPersonasTable('', true);
     loadAdvancedFilterOptions();
 
     // Toggle advanced filters panel
@@ -205,7 +203,8 @@ async function renderList(target) {
     });
 
     // Add change listeners to filters
-    ['filter-barrio', 'filter-circuito', 'filter-edad', 'filter-demanda-pendiente', 'filter-puntero', 'filter-estado-padron'].forEach(id => {
+    const filterIds = ['filter-circuito', 'filter-edad', 'filter-demanda-pendiente', 'filter-puntero', 'filter-estado-padron'];
+    filterIds.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('change', () => loadPersonasTable());
@@ -224,23 +223,50 @@ async function renderList(target) {
             loadPersonasTable(query);
         }, 350);
     });
+
+    // Clear all filters button
+    document.getElementById('btn-clear-filters').addEventListener('click', () => {
+        clearTimeout(searchDebounce);
+        const searchInput = document.getElementById('persona-search');
+        if (searchInput) searchInput.value = '';
+        filterIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        loadPersonasTable('', true);
+    });
 }
 
-async function loadPersonasTable(query) {
+async function loadPersonasTable(query, resetPage = true) {
     const tbody = document.getElementById('personas-table-body');
-    
+    const requestSeq = ++personasLoadSeq;
+
+    if (resetPage && personasPagination) {
+        personasPagination.reset();
+    }
+
     // Gather all filter values
     const searchVal = query !== undefined ? query : (document.getElementById('persona-search')?.value.trim() || '');
-    const barrioId = document.getElementById('filter-barrio')?.value || '';
     const circuito = document.getElementById('filter-circuito')?.value || '';
     const edadRange = document.getElementById('filter-edad')?.value || '';
     const demandaPendiente = document.getElementById('filter-demanda-pendiente')?.value || '';
     const punteroId = document.getElementById('filter-puntero')?.value || '';
     const estadoPadron = document.getElementById('filter-estado-padron')?.value || '';
+    const page = personasPagination ? personasPagination.currentPage : 1;
+    const limit = Math.max(10, Math.min(100, parseInt(personasPagination ? personasPagination.pageSize : 10, 10) || 10));
+
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" style="padding: 24px; text-align: center; color: var(--text-muted);">
+                    Cargando ciudadanos...
+                </td>
+            </tr>
+        `;
+    }
 
     try {
-        let url = `${apiBase}/social/personas?search=${encodeURIComponent(searchVal)}`;
-        if (barrioId) url += `&barrio_id=${barrioId}`;
+        let url = `${apiBase}/social/personas?search=${encodeURIComponent(searchVal)}&page=${page}&limit=${limit}`;
         if (circuito) url += `&circuito_votacion=${encodeURIComponent(circuito)}`;
         if (edadRange) url += `&rango_edad=${edadRange}`;
         if (demandaPendiente) url += `&tipo_gestion_pendiente_id=${demandaPendiente}`;
@@ -250,18 +276,23 @@ async function loadPersonasTable(query) {
         const res = await fetch(url);
         const json = await res.json();
 
+        if (requestSeq !== personasLoadSeq) return;
+
         if (json.success && json.data) {
-            allPersonas = json.data;
-            if (personasPagination) personasPagination.reset();
-            renderPersonasTable(allPersonas);
+            const total = json.pagination?.total ?? json.data.length;
+            if (personasPagination && json.pagination?.page) {
+                personasPagination.currentPage = json.pagination.page;
+            }
+            renderPersonasTable(json.data, total);
         }
     } catch (error) {
+        if (requestSeq !== personasLoadSeq) return;
         console.error('Error loading personas:', error);
         if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="padding: 24px; text-align: center; color: var(--danger);">Error de conexión.</td></tr>`;
     }
 }
 
-function renderPersonasTable(list) {
+function renderPersonasTable(list, totalItems = list.length) {
     const tbody = document.getElementById('personas-table-body');
     if (!tbody) return;
 
@@ -279,11 +310,9 @@ function renderPersonasTable(list) {
         return;
     }
 
-    // Paginate data
-    personasPagination.setTotalItems(list.length);
-    const paginated = personasPagination.getCurrentPageData(list);
+    personasPagination.setTotalItems(totalItems);
 
-    paginated.forEach(p => {
+    list.forEach(p => {
         const tel = p.telefono ? escapeHtml(p.telefono) : '<span style="color: var(--text-muted);">N/A</span>';
         const direccion = p.calle 
             ? `${escapeHtml(p.calle)} ${escapeHtml(p.numero || '')} <span style="font-size: 11px; color: var(--text-muted); display: block;">${escapeHtml(p.barrio_nombre || '')} (${escapeHtml(p.localidad || '')})</span>`
@@ -337,7 +366,7 @@ function renderPersonasTable(list) {
     if (window.lucide) window.lucide.createIcons();
 
     // Render pagination controls
-    personasPagination.render(list.length);
+    personasPagination.render(totalItems);
 }
 
 // === 2. CREATE FORM SUB-VIEW ===
@@ -1223,8 +1252,13 @@ async function handleAddMemberModal(familiaId) {
     if (!window.Swal) return;
 
     try {
-        // Fetch simple personas list to build selection list
-        const res = await fetch(`${apiBase}/social/personas-list`);
+        const MAX_VISIBLE_OPTIONS = 5;
+        let outsideClickHandler = null;
+        let searchDebounce = null;
+        let searchSeq = 0;
+
+        // Fetch initial 5 personas so opening the modal is fast even on large datasets
+        const res = await fetch(`${apiBase}/social/personas-list?limit=${MAX_VISIBLE_OPTIONS}`);
         const json = await res.json();
 
         if (!json.success || !json.data) {
@@ -1232,22 +1266,50 @@ async function handleAddMemberModal(familiaId) {
             return;
         }
 
-        let optionsHtml = '<option value="">Seleccione un ciudadano...</option>';
-        json.data.forEach(p => {
-            optionsHtml += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)} (DNI: ${escapeHtml(p.dni)})</option>`;
-        });
+        const initialPersonas = Array.isArray(json.data) ? json.data : [];
 
         window.Swal.fire({
             title: 'Agregar Miembro Familiar',
             background: 'var(--bg-card)',
             color: 'var(--text-primary)',
+            customClass: {
+                popup: 'swal2-overflow-visible'
+            },
             html: `
                 <div style="text-align: left; display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
                     <div class="form-group">
                         <label class="form-label" style="color: var(--text-secondary);">Ciudadano *</label>
-                        <select id="modal-miembro-id" class="form-input" style="background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer;">
-                            ${optionsHtml}
-                        </select>
+                        <input type="hidden" id="modal-miembro-id" value="">
+                        <div id="modal-miembro-select" style="position: relative;">
+                            <button
+                                type="button"
+                                id="modal-miembro-trigger"
+                                class="form-input"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                                style="width: 100%; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; text-align: left;"
+                            >
+                                <span id="modal-miembro-label" style="color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Seleccione un ciudadano...</span>
+                                <i data-lucide="chevron-down" style="width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0;"></i>
+                            </button>
+                            <div id="modal-miembro-dropdown" class="crm-combo-dropdown" style="display: none; max-height: none; overflow: visible;">
+                                <div style="position: relative; margin-bottom: 6px;">
+                                    <input
+                                        type="text"
+                                        id="modal-miembro-search"
+                                        class="form-input"
+                                        placeholder="Buscar por DNI, nombre o apellido..."
+                                        autocomplete="off"
+                                        style="height: 36px; margin: 0; padding: 6px 10px 6px 32px; font-size: 13px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);"
+                                    >
+                                    <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; display: flex;">
+                                        <i data-lucide="search" style="width: 14px; height: 14px;"></i>
+                                    </span>
+                                </div>
+                                <div id="modal-miembro-options" role="listbox" style="display: flex; flex-direction: column; gap: 2px;"></div>
+                                <div id="modal-miembro-footer" style="display: none; padding: 6px 10px 2px; margin-top: 4px; border-top: 1px solid var(--border-color); font-size: 11px; color: var(--text-muted);"></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label class="form-label" style="color: var(--text-secondary);">Parentesco *</label>
@@ -1269,6 +1331,154 @@ async function handleAddMemberModal(familiaId) {
             cancelButtonText: 'Cancelar',
             confirmButtonColor: 'hsl(var(--primary-h), var(--primary-s), var(--primary-l))',
             cancelButtonColor: 'var(--border-color)',
+            didOpen: (popup) => {
+                if (window.lucide) window.lucide.createIcons({ node: popup });
+
+                const selectWrap = document.getElementById('modal-miembro-select');
+                const triggerBtn = document.getElementById('modal-miembro-trigger');
+                const labelEl = document.getElementById('modal-miembro-label');
+                const dropdownEl = document.getElementById('modal-miembro-dropdown');
+                const searchInput = document.getElementById('modal-miembro-search');
+                const optionsEl = document.getElementById('modal-miembro-options');
+                const footerEl = document.getElementById('modal-miembro-footer');
+                const hiddenInput = document.getElementById('modal-miembro-id');
+
+                const closeDropdown = () => {
+                    dropdownEl.style.display = 'none';
+                    triggerBtn.setAttribute('aria-expanded', 'false');
+                };
+
+                const renderOptions = (list) => {
+                    const visible = list.slice(0, MAX_VISIBLE_OPTIONS);
+                    optionsEl.innerHTML = '';
+
+                    if (visible.length === 0) {
+                        optionsEl.innerHTML = `
+                            <div style="padding: 10px 12px; font-size: 13px; color: var(--text-muted); text-align: center;">
+                                No se encontraron ciudadanos.
+                            </div>
+                        `;
+                        footerEl.style.display = 'none';
+                        return;
+                    }
+
+                    visible.forEach((p) => {
+                        const item = document.createElement('div');
+                        const isSelected = String(hiddenInput.value) === String(p.id);
+                        item.className = `crm-combo-item${isSelected ? ' active' : ''}`;
+                        item.setAttribute('role', 'option');
+                        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                        item.innerHTML = `
+                            <div style="min-width: 0;">
+                                <div style="font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    ${escapeHtml(p.apellido)}, ${escapeHtml(p.nombre)}
+                                </div>
+                                <div style="font-size: 11px; color: var(--text-muted);">
+                                    DNI: ${escapeHtml(p.dni)}
+                                </div>
+                            </div>
+                        `;
+                        item.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            hiddenInput.value = p.id;
+                            labelEl.textContent = `${p.apellido}, ${p.nombre} (DNI: ${p.dni})`;
+                            labelEl.style.color = 'var(--text-primary)';
+                            closeDropdown();
+                            window.Swal.resetValidationMessage();
+                        });
+                        optionsEl.appendChild(item);
+                    });
+
+                    if (visible.length === MAX_VISIBLE_OPTIONS) {
+                        footerEl.textContent = `Mostrando hasta ${MAX_VISIBLE_OPTIONS} ciudadanos. Use el buscador para filtrar.`;
+                        footerEl.style.display = 'block';
+                    } else {
+                        footerEl.style.display = 'none';
+                    }
+                };
+
+                const fetchOptions = async (query) => {
+                    const trimmed = query.trim();
+                    if (!trimmed) {
+                        renderOptions(initialPersonas);
+                        return;
+                    }
+
+                    const currentSeq = ++searchSeq;
+                    optionsEl.innerHTML = `
+                        <div style="padding: 10px 12px; font-size: 13px; color: var(--text-muted); text-align: center;">
+                            Buscando ciudadanos...
+                        </div>
+                    `;
+                    footerEl.style.display = 'none';
+
+                    try {
+                        const r = await fetch(`${apiBase}/social/personas-list?search=${encodeURIComponent(trimmed)}&limit=${MAX_VISIBLE_OPTIONS}`);
+                        const j = await r.json();
+                        if (currentSeq !== searchSeq) return;
+                        renderOptions(j.success && Array.isArray(j.data) ? j.data : []);
+                    } catch (err) {
+                        if (currentSeq !== searchSeq) return;
+                        console.error(err);
+                        optionsEl.innerHTML = `
+                            <div style="padding: 10px 12px; font-size: 13px; color: var(--danger); text-align: center;">
+                                Error al buscar ciudadanos.
+                            </div>
+                        `;
+                    }
+                };
+
+                const openDropdown = () => {
+                    dropdownEl.style.display = 'block';
+                    triggerBtn.setAttribute('aria-expanded', 'true');
+                    if (searchInput.value.trim()) {
+                        fetchOptions(searchInput.value);
+                    } else {
+                        renderOptions(initialPersonas);
+                    }
+                    searchInput.focus();
+                };
+
+                triggerBtn.addEventListener('click', () => {
+                    if (dropdownEl.style.display === 'none') {
+                        openDropdown();
+                    } else {
+                        closeDropdown();
+                    }
+                });
+
+                searchInput.addEventListener('input', () => {
+                    clearTimeout(searchDebounce);
+                    searchDebounce = setTimeout(() => {
+                        fetchOptions(searchInput.value);
+                    }, 250);
+                });
+
+                searchInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        closeDropdown();
+                        triggerBtn.focus();
+                    } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                });
+
+                outsideClickHandler = (e) => {
+                    if (!selectWrap.contains(e.target)) {
+                        closeDropdown();
+                    }
+                };
+                document.addEventListener('mousedown', outsideClickHandler);
+            },
+            willClose: () => {
+                if (outsideClickHandler) {
+                    document.removeEventListener('mousedown', outsideClickHandler);
+                    outsideClickHandler = null;
+                }
+            },
             preConfirm: () => {
                 const personaId = document.getElementById('modal-miembro-id').value;
                 const parentesco = document.getElementById('modal-miembro-parentesco').value;
@@ -1949,24 +2159,7 @@ async function handleAddVotanteModal(punteroId) {
 }
 
 async function loadAdvancedFilterOptions() {
-    // 1. Barrio Options
-    try {
-        const res = await fetch(`${apiBase}/territory/barrios-all`);
-        const json = await res.json();
-        const select = document.getElementById('filter-barrio');
-        if (select && json.success && json.data) {
-            // Keep first option
-            select.innerHTML = '<option value="">Todos los Barrios</option>';
-            json.data.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.id;
-                opt.textContent = `${b.nombre} (${b.localidad})`;
-                select.appendChild(opt);
-            });
-        }
-    } catch(e){ console.error(e); }
-
-    // 2. Circuito Options
+    // 1. Circuito Options
     try {
         const res = await fetch(`${apiBase}/social/circuitos`);
         const json = await res.json();

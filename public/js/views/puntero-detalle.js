@@ -50,7 +50,7 @@ export async function render(container) {
                 </div>
                 
                 <!-- Búsqueda para vincular (Oculto por defecto) -->
-                <div id="vincular-container" class="glass-card" style="display: none; margin-bottom: 24px; border: 1px solid var(--primary-soft);">
+                <div id="vincular-container" class="glass-card" style="display: none; margin-bottom: 24px; border: 1px solid var(--primary-soft); position: relative; z-index: 30; overflow: visible;">
                     <h3 style="font-family: 'Outfit'; font-size: 16px; margin: 0 0 16px 0; color: var(--primary);">Vincular Ciudadano</h3>
                     <div style="position: relative; width: 100%;">
                         <div style="position: relative;">

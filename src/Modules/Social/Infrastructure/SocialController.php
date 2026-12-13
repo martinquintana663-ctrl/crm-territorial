@@ -44,8 +44,11 @@ class SocialController {
     public function listarPersonasSimple(): void {
         $this->enforceAuth();
 
+        $search = isset($_GET['search']) ? trim((string)$_GET['search']) : null;
+        $limit = isset($_GET['limit']) && $_GET['limit'] !== '' ? (int)$_GET['limit'] : null;
+
         try {
-            $personas = $this->personaRepository->listSimple();
+            $personas = $this->personaRepository->listSimple($search, $limit);
             $this->sendJson(['success' => true, 'data' => $personas]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'SocialController'), 500);
@@ -54,6 +57,7 @@ class SocialController {
 
     /**
      * List personas with search filters and full fields.
+     * Uses server-side pagination when `page` or `limit` query params are provided (limit clamped 10..100).
      */
     public function listarPersonas(): void {
         $this->enforceAuth();
@@ -68,7 +72,21 @@ class SocialController {
             'estado_padron' => isset($_GET['estado_padron']) && $_GET['estado_padron'] !== '' ? trim($_GET['estado_padron']) : null
         ];
 
+        $isPaginated = isset($_GET['page']) || isset($_GET['limit']);
+
         try {
+            if ($isPaginated) {
+                $page = max(1, (int)($_GET['page'] ?? 1));
+                $limit = max(10, min(100, (int)($_GET['limit'] ?? 10)));
+                $result = $this->personaRepository->listPaginated($filters, $page, $limit);
+                $this->sendJson([
+                    'success' => true,
+                    'data' => $result['data'],
+                    'pagination' => $result['pagination']
+                ]);
+                return;
+            }
+
             $personas = $this->personaRepository->listAll($filters);
             $this->sendJson(['success' => true, 'data' => $personas]);
         } catch (\Throwable $e) {
@@ -833,6 +851,9 @@ class SocialController {
     public function obtenerEstadisticasDashboard(): void {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         try {
             $db = PDOConnection::getConnection();
@@ -930,37 +951,76 @@ class SocialController {
             $stmt->execute(array_merge([$tenantId], $gJoinRange['params']));
             $gestionesEstado = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // 2. Demographics - Gender (sobre electores activos del snapshot)
-            $stmt = $db->prepare("
-                SELECT p.sexo, COUNT(*) as cantidad
-                FROM {$snap['sql']} s
-                INNER JOIN personas p ON p.id = s.persona_id AND p.organizacion_id = ?
-                WHERE s.estado_en_padron = 'activo'
-                GROUP BY p.sexo
-            ");
-            $stmt->execute(array_merge($snap['params'], [$tenantId]));
-            $sexoData = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+            // 2. Demographics - Gender & Age groups in a single pass
+            // Uses STRAIGHT_JOIN on MySQL/MariaDB so the optimizer drives from `latest` -> PK `pph` -> PK `personas`
+            // instead of scanning `personas` first and repeatedly probing the derived snapshot.
+            $refDateObj = new \DateTimeImmutable($edadRefDate);
+            $bound18 = $refDateObj->modify('-18 years')->format('Y-m-d');
+            $bound36 = $refDateObj->modify('-36 years')->format('Y-m-d');
+            $bound61 = $refDateObj->modify('-61 years')->format('Y-m-d');
+            $joinKw = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INNER JOIN' : 'STRAIGHT_JOIN';
 
-            // Demographics - Age groups (TIMESTAMPDIFF respecto a fecha de referencia)
-            $ageExpr = $db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                ? 'CAST((julianday(?) - julianday(p.fecha_nacimiento)) / 365.2425 AS INTEGER)'
-                : 'TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, ?)';
-            $stmt = $db->prepare("
+            $demoSelect = "
                 SELECT
-                    SUM(CASE WHEN edad < 18 THEN 1 ELSE 0 END) as grupo_16_17,
-                    SUM(CASE WHEN edad >= 18 AND edad <= 35 THEN 1 ELSE 0 END) as grupo_18_35,
-                    SUM(CASE WHEN edad >= 36 AND edad <= 60 THEN 1 ELSE 0 END) as grupo_36_60,
-                    SUM(CASE WHEN edad >= 61 THEN 1 ELSE 0 END) as grupo_61_plus,
-                    SUM(CASE WHEN edad IS NULL THEN 1 ELSE 0 END) as sin_edad
-                FROM (
-                    SELECT {$ageExpr} as edad
-                    FROM {$snap['sql']} s
-                    INNER JOIN personas p ON p.id = s.persona_id AND p.organizacion_id = ?
-                    WHERE s.estado_en_padron = 'activo'
-                ) t
-            ");
-            $stmt->execute(array_merge([$edadRefDate], $snap['params'], [$tenantId]));
-            $edadData = $stmt->fetch(\PDO::FETCH_ASSOC);
+                    COALESCE(SUM(CASE WHEN p.sexo = 'M' THEN 1 ELSE 0 END), 0) AS sexo_m,
+                    COALESCE(SUM(CASE WHEN p.sexo = 'F' THEN 1 ELSE 0 END), 0) AS sexo_f,
+                    COALESCE(SUM(CASE WHEN p.sexo = 'X' THEN 1 ELSE 0 END), 0) AS sexo_x,
+                    COALESCE(SUM(CASE WHEN p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento > ? THEN 1 ELSE 0 END), 0) AS grupo_16_17,
+                    COALESCE(SUM(CASE WHEN p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento <= ? AND p.fecha_nacimiento > ? THEN 1 ELSE 0 END), 0) AS grupo_18_35,
+                    COALESCE(SUM(CASE WHEN p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento <= ? AND p.fecha_nacimiento > ? THEN 1 ELSE 0 END), 0) AS grupo_36_60,
+                    COALESCE(SUM(CASE WHEN p.fecha_nacimiento IS NOT NULL AND p.fecha_nacimiento <= ? THEN 1 ELSE 0 END), 0) AS grupo_61_plus,
+                    COALESCE(SUM(CASE WHEN p.fecha_nacimiento IS NULL THEN 1 ELSE 0 END), 0) AS sin_edad
+            ";
+            $demoBoundParams = [$bound18, $bound18, $bound36, $bound36, $bound61, $bound61];
+
+            if ($hasHistorial) {
+                $stmtDemo = $db->prepare("
+                    {$demoSelect}
+                    FROM (
+                        SELECT persona_id, MAX(id) AS max_id
+                        FROM persona_padron_historial
+                        WHERE organizacion_id = ?
+                          AND vigente_desde <= ?
+                          AND (vigente_hasta IS NULL OR vigente_hasta > ?)
+                        GROUP BY persona_id
+                    ) latest
+                    {$joinKw} persona_padron_historial pph ON pph.id = latest.max_id
+                    {$joinKw} personas p ON p.id = pph.persona_id
+                    WHERE pph.estado_en_padron = 'activo'
+                      AND p.organizacion_id = ?
+                ");
+                $stmtDemo->execute(array_merge($demoBoundParams, [$tenantId, $corteElectoral, $corteElectoral, $tenantId]));
+            } else {
+                $stmtDemo = $db->prepare("
+                    {$demoSelect}
+                    FROM personas p
+                    WHERE p.organizacion_id = ?
+                      AND p.estado_padron <> 'baja_padron'
+                      AND (
+                            p.estado_padron = 'activo'
+                            OR p.circuito_votacion IS NOT NULL
+                            OR p.escuela_votacion IS NOT NULL
+                            OR p.mesa_votacion IS NOT NULL
+                      )
+                ");
+                $stmtDemo->execute(array_merge($demoBoundParams, [$tenantId]));
+            }
+
+            $demoRow = $stmtDemo->fetch(\PDO::FETCH_ASSOC) ?: [];
+            $sexoData = [];
+            foreach (['M' => 'sexo_m', 'F' => 'sexo_f', 'X' => 'sexo_x'] as $sexCode => $col) {
+                $qty = (int)($demoRow[$col] ?? 0);
+                if ($qty > 0) {
+                    $sexoData[] = ['sexo' => $sexCode, 'cantidad' => $qty];
+                }
+            }
+            $edadData = [
+                'grupo_16_17' => (int)($demoRow['grupo_16_17'] ?? 0),
+                'grupo_18_35' => (int)($demoRow['grupo_18_35'] ?? 0),
+                'grupo_36_60' => (int)($demoRow['grupo_36_60'] ?? 0),
+                'grupo_61_plus' => (int)($demoRow['grupo_61_plus'] ?? 0),
+                'sin_edad' => (int)($demoRow['sin_edad'] ?? 0),
+            ];
 
             // 3. Circuitos stats (sin subconsulta correlacionada ni doble conteo)
             $stmt = $db->prepare("
@@ -1077,6 +1137,9 @@ class SocialController {
     public function obtenerEstadisticasEscuelas(): void {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         try {
             $db = PDOConnection::getConnection();
@@ -1123,6 +1186,9 @@ class SocialController {
     public function obtenerMesasPorEscuela(): void {
         $this->enforceAuth();
         $tenantId = TenantContext::getTenantId();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         $escuela = trim((string)($_GET['escuela'] ?? ''));
         if ($escuela === '') {
@@ -1172,7 +1238,7 @@ class SocialController {
         try {
             $db = PDOConnection::getConnection();
             $stmt = $db->prepare("
-                SELECT id, nombre, descripcion, organizacion_id
+                SELECT id, nombre, descripcion, plantilla_nota_pedido, organizacion_id
                 FROM tipos_gestion
                 WHERE organizacion_id IS NULL OR organizacion_id = ?
                 ORDER BY nombre ASC

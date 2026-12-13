@@ -36,9 +36,6 @@ export async function render(container) {
                     <button class="tab-btn active" id="tab-btn-tipos" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid var(--primary); color: var(--primary); font-weight: 600; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
                         <i data-lucide="activity" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Tipos de Asistencia
                     </button>
-                                        <button class="tab-btn" id="tab-btn-org" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
-                        <i data-lucide="building-2" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Organización
-                    </button>
                 
                     <button class="tab-btn" id="tab-btn-usuarios" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
                         <i data-lucide="users" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Usuarios
@@ -153,49 +150,13 @@ export async function render(container) {
                         <div id="roles-pagination"></div>
                     </div>
                 </div>
-            
-<!-- Tab 2: Organización -->
-                <div class="tab-content" id="tab-content-org" style="display: none;">
-                    <div class="glass-card" style="max-width: 650px;">
-                        <h3 style="margin-top: 0; margin-bottom: 24px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px; display:flex; align-items:center; gap:8px;">
-                            <i data-lucide="building" style="color: var(--accent); width:20px; height:20px;"></i>
-                            Perfil de la Organización
-                        </h3>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
-                            <div>
-                                <label style="display:block; font-size: 11px; text-transform:uppercase; color: var(--text-muted); font-weight:500; margin-bottom:4px;">Nombre de la Institución</label>
-                                <div style="font-size:16px; font-weight:600;">${user.organizacion}</div>
-                            </div>
-                            <div>
-                                <label style="display:block; font-size: 11px; text-transform:uppercase; color: var(--text-muted); font-weight:500; margin-bottom:4px;">Sede de Operaciones</label>
-                                <div style="font-size:16px; font-weight:600;">${user.sede || 'Sede Central'}</div>
-                            </div>
-                            <div>
-                                <label style="display:block; font-size: 11px; text-transform:uppercase; color: var(--text-muted); font-weight:500; margin-bottom:4px;">Email de Contacto</label>
-                                <div style="font-size:15px; color: var(--text-secondary);">${user.email_organizacion || 'contacto@esperanza.org'}</div>
-                            </div>
-                            <div>
-                                <label style="display:block; font-size: 11px; text-transform:uppercase; color: var(--text-muted); font-weight:500; margin-bottom:4px;">Teléfono de Contacto</label>
-                                <div style="font-size:15px; color: var(--text-secondary);">${user.telefono_organizacion || '3814556677'}</div>
-                            </div>
-                        </div>
-
-                        <div style="margin-top: 32px; padding: 16px; background: rgba(99, 102, 241, 0.06); border: 1px solid var(--primary-soft); border-radius: var(--radius-sm); font-size:13px; color: var(--text-secondary); display:flex; gap:12px; align-items:flex-start;">
-                            <i data-lucide="info" style="color: var(--primary); width:18px; height:18px; flex-shrink:0; margin-top:2px;"></i>
-                            <div>
-                                <strong style="color: var(--text-primary);">Aislamiento de Seguridad Activo:</strong> Tu organización opera bajo una política estricta de aislamiento de datos en la base de datos (Tenant Context). Nadie de otras organizaciones puede ver tus datos, gestiones ni tipos de asistencia personalizados.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
             </main>
     `;
 
     if (window.lucide) window.lucide.createIcons({ node: container });
 
     // Attach listeners
-    
+
     // Initialize paginators
     if (!tiposPagination) {
         tiposPagination = new Pagination({
@@ -203,7 +164,7 @@ export async function render(container) {
             onChange: () => renderTiposTable(allTipos)
         });
     }
-    
+
     // Initialize paginators
     if (!usuariosPagination) {
         usuariosPagination = new Pagination({
@@ -237,7 +198,7 @@ export async function render(container) {
                 fetch(`${apiBase}/tenant/roles`),
                 fetch(`${apiBase}/tenant/sedes`)
             ]);
-            
+
             const jsonUsers = await resUsers.json();
             const jsonRoles = await resRoles.json();
             const jsonSedes = await resSedes.json();
@@ -964,11 +925,11 @@ export async function render(container) {
 
         paginated.forEach(r => {
             const isGlobal = r.organizacion_id === null;
-            const typeBadgeHtml = isGlobal 
+            const typeBadgeHtml = isGlobal
                 ? `<span style="background: rgba(59,130,246,0.15); color: #3b82f6; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">Global</span>`
                 : `<span style="background: rgba(16,185,129,0.15); color: #10b981; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;">Personalizado</span>`;
 
-            const actionsHtml = isGlobal 
+            const actionsHtml = isGlobal
                 ? `<span style="color: var(--text-muted); font-size: 11px; font-style: italic;">No editable (SaaS Core)</span>`
                 : `
                     <button class="btn btn-view btn-edit-role" data-id="${r.id}" style="padding: 6px 10px; font-size: 12px;" title="Editar Rol">
@@ -1113,7 +1074,7 @@ export async function render(container) {
                 preConfirm: () => {
                     const nombre = document.getElementById('modal-role-nombre').value.trim();
                     const descripcion = document.getElementById('modal-role-descripcion').value.trim();
-                    
+
                     const checkedCheckboxes = document.querySelectorAll('.role-permission-cb:checked');
                     const permisos = Array.from(checkedCheckboxes).map(cb => parseInt(cb.value));
 
@@ -1275,7 +1236,7 @@ export async function render(container) {
                 preConfirm: () => {
                     const nombre = document.getElementById('modal-role-nombre').value.trim();
                     const descripcion = document.getElementById('modal-role-descripcion').value.trim();
-                    
+
                     const checkedCheckboxes = document.querySelectorAll('.role-permission-cb:checked');
                     const permisos = Array.from(checkedCheckboxes).map(cb => parseInt(cb.value));
 
@@ -1367,18 +1328,18 @@ export async function render(container) {
 
     setupTabs();
     // Load initial data for new tabs
-    if(store.getState().user.permisos?.includes("usuarios.ver")) {
+    if (store.getState().user.permisos?.includes("usuarios.ver")) {
         loadUsers();
         loadRoles();
     }
 
     loadTiposAsistencia();
-    
- 
+
+
     // Add button click listeners
     const btnAddTipo = document.getElementById('btn-add-tipo');
     if (btnAddTipo) btnAddTipo.addEventListener('click', handleCreateModal);
-    
+
 }
 
 // Sidebar handle logout
@@ -1465,8 +1426,8 @@ function renderTiposTable(list) {
     tbody.innerHTML = '';
     paginated.forEach(t => {
         const isGlobal = t.organizacion_id === null;
-        const ambitoBadge = isGlobal 
-            ? `<span style="background: rgba(255,255,255,0.05); color: var(--text-muted); font-size:11px; font-weight:600; padding:2px 8px; border-radius:4px; border:1px solid var(--border-color); text-transform:uppercase;">Sistema / Global</span>` 
+        const ambitoBadge = isGlobal
+            ? `<span style="background: rgba(255,255,255,0.05); color: var(--text-muted); font-size:11px; font-weight:600; padding:2px 8px; border-radius:4px; border:1px solid var(--border-color); text-transform:uppercase;">Sistema / Global</span>`
             : `<span style="background: var(--primary-soft); color: var(--primary); font-size:11px; font-weight:600; padding:2px 8px; border-radius:4px; border:1px solid var(--primary-soft); text-transform:uppercase;">Personalizado</span>`;
 
         let actionButtons = '';
@@ -1603,15 +1564,15 @@ function handleEditModal(id) {
             <div style="text-align: left; display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
                 <div class="form-group">
                     <label class="form-label" style="color: var(--text-secondary);">Nombre del Tipo *</label>
-                    <input type="text" id="modal-tipo-nombre" class="form-input" style="padding-left: 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" value="${currentItem.nombre}">
+                    <input type="text" id="modal-tipo-nombre" class="form-input" style="padding-left: 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);">
                 </div>
                 <div class="form-group">
                     <label class="form-label" style="color: var(--text-secondary);">Descripción / Detalle</label>
-                    <input type="text" id="modal-tipo-descripcion" class="form-input" style="padding-left: 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" value="${currentItem.descripcion || ''}">
+                    <input type="text" id="modal-tipo-descripcion" class="form-input" style="padding-left: 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);">
                 </div>
                 <div class="form-group">
                     <label class="form-label" style="color: var(--text-secondary);">Plantilla Nota de Pedido</label>
-                    <textarea id="modal-tipo-plantilla" class="form-input" style="padding: 12px 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); min-height: 80px; resize: vertical;" placeholder="Texto base para imprimir notas de pedido...">${currentItem.plantilla_nota_pedido || ''}</textarea>
+                    <textarea id="modal-tipo-plantilla" class="form-input" style="padding: 12px 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); min-height: 110px; resize: vertical;" placeholder="Texto base para imprimir notas de pedido..."></textarea>
                     <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">Variables soportadas: {{NOMBRE}}, {{APELLIDO}}, {{DNI}}</small>
                 </div>
             </div>
@@ -1621,6 +1582,11 @@ function handleEditModal(id) {
         cancelButtonText: 'Cancelar',
         confirmButtonColor: 'hsl(var(--primary-h), var(--primary-s), var(--primary-l))',
         cancelButtonColor: 'var(--border-color)',
+        didOpen: () => {
+            document.getElementById('modal-tipo-nombre').value = currentItem.nombre || '';
+            document.getElementById('modal-tipo-descripcion').value = currentItem.descripcion || '';
+            document.getElementById('modal-tipo-plantilla').value = currentItem.plantilla_nota_pedido || '';
+        },
         preConfirm: () => {
             const nombre = document.getElementById('modal-tipo-nombre').value.trim();
             const descripcion = document.getElementById('modal-tipo-descripcion').value.trim();
@@ -1834,7 +1800,7 @@ async function handleDemotePuntero(id) {
                 const json = await res.json();
                 if (json.success) {
                     toast.success('Rol Actualizado', 'El rol de puntero político ha sido revocado.');
-                    
+
                 } else {
                     toast.error('Error', json.error || 'No se pudo actualizar el rol.');
                 }
@@ -1935,7 +1901,7 @@ async function handlePromotePunteroModal() {
                     div.style.borderBottom = '1px solid var(--border-color)';
                     div.style.fontSize = '13px';
                     div.innerHTML = `<strong>${p.apellido}, ${p.nombre}</strong> <span class="suggestion-sub" style="font-size: 11px; margin-left: 8px;">(DNI: ${p.dni})</span>`;
-                    
+
                     div.addEventListener('click', () => {
                         searchInput.value = `${p.apellido}, ${p.nombre} (DNI: ${p.dni})`;
                         hiddenInput.value = p.id;
@@ -1980,7 +1946,7 @@ async function handlePromotePunteroModal() {
                 const jsonPromote = await resPromote.json();
                 if (jsonPromote.success) {
                     toast.success('¡Promovido!', 'El ciudadano ahora es puntero político.');
-                    
+
                 } else {
                     toast.error('Error', jsonPromote.error || 'No se pudo promover al ciudadano.');
                 }
@@ -2079,16 +2045,16 @@ async function handleLinkVotantePunteroModal(punteroId, punteroName) {
                     div.style.cursor = 'pointer';
                     div.style.borderBottom = '1px solid var(--border-color)';
                     div.style.fontSize = '13px';
-                    
+
                     let suffix = '';
                     if (p.puntero_nombre) {
                         suffix = ` <span style="color: var(--warning); font-size: 11px;">(Puntero actual: ${p.puntero_nombre})</span>`;
                     } else if (p.es_puntero == 1) {
                         suffix = ` <span style="color: var(--primary); font-size: 11px;">(Es Puntero)</span>`;
                     }
-                    
+
                     div.innerHTML = `<strong>${p.apellido}, ${p.nombre}</strong> <span class="suggestion-sub" style="font-size: 11px; margin-left: 8px;">(DNI: ${p.dni})</span>${suffix}`;
-                    
+
                     div.addEventListener('click', () => {
                         searchInput.value = `${p.apellido}, ${p.nombre} (DNI: ${p.dni})`;
                         hiddenInput.value = p.id;
@@ -2132,7 +2098,7 @@ async function handleLinkVotantePunteroModal(punteroId, punteroName) {
                 const json = await res.json();
                 if (json.success) {
                     toast.success('Ciudadano Vinculado', `Se ha asignado a cargo del puntero ${punteroName}.`);
-                    
+
                 } else {
                     toast.error('Error', json.error || 'No se pudo vincular al ciudadano.');
                 }
@@ -2219,7 +2185,7 @@ async function handleShowVotantesPunteroModal(punteroId, punteroName) {
                     btn.addEventListener('click', async () => {
                         const voterId = btn.getAttribute('data-voter-id');
                         const voterName = btn.getAttribute('data-voter-name');
-                        
+
                         window.Swal.fire({
                             title: '¿Desvincular Ciudadano?',
                             text: `Vas a desvincular a "${voterName}" de la lista a cargo de "${punteroName}".`,
@@ -2246,7 +2212,7 @@ async function handleShowVotantesPunteroModal(punteroId, punteroName) {
                                     const jsonUnlink = await resUnlink.json();
                                     if (jsonUnlink.success) {
                                         toast.success('Desvinculado', 'Ciudadano desvinculado con éxito.');
-                                        
+
                                         handleShowVotantesPunteroModal(punteroId, punteroName);
                                     } else {
                                         toast.error('Error', jsonUnlink.error || 'No se pudo desvincular al ciudadano.');

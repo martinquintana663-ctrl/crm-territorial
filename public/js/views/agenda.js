@@ -674,16 +674,29 @@ export async function render(container) {
             valDateTime = `${tomorrow.toISOString().slice(0, 10)}T10:00`;
         }
 
-        // Generate option elements for Gestiones selector
-        let gestionesOptions = '<option value="">-- No asociar a ninguna gestión --</option>';
-        gestiones.forEach(g => {
-            const selected = parseInt(valGestionId) === parseInt(g.id) ? 'selected' : '';
-            gestionesOptions += `
-                <option value="${g.id}" ${selected}>
-                    DNI: ${g.persona_dni} - ${g.persona_apellido}, ${g.persona_nombre} (${g.tipo_nombre})
-                </option>
-            `;
-        });
+        const MAX_VISIBLE_GESTIONES = 5;
+        const formatGestionLabel = (g) => `DNI: ${g.persona_dni} - ${g.persona_apellido}, ${g.persona_nombre} (${g.tipo_nombre})`;
+        const selectedGestion = valGestionId
+            ? gestiones.find(g => parseInt(g.id, 10) === parseInt(valGestionId, 10))
+            : null;
+        const initialGestionLabel = selectedGestion ? formatGestionLabel(selectedGestion) : '-- No asociar a ninguna gestión --';
+        let outsideClickHandler = null;
+
+        const normalizeText = (value) =>
+            String(value ?? '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '');
+
+        const filterGestiones = (query) => {
+            const normalizedQuery = normalizeText(query).trim();
+            if (!normalizedQuery) return gestiones;
+            const tokens = normalizedQuery.split(/\s+/);
+            return gestiones.filter((g) => {
+                const searchable = normalizeText(`${g.persona_dni ?? ''} ${g.persona_nombre ?? ''} ${g.persona_apellido ?? ''}`);
+                return tokens.every((token) => searchable.includes(token));
+            });
+        };
 
         // Fetch usuarios if allowed
         let usuariosHtml = '';
@@ -755,11 +768,39 @@ export async function render(container) {
                         <div id="modal-evt-persona-suggestions" class="autocomplete-suggestions" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 9999; max-height: 200px; overflow-y: auto;"></div>
                     </div>
 
-                    <div class="form-group">
+                    <div class="form-group" style="position: relative; z-index: 30;">
                         <label class="form-label" style="color: var(--text-secondary);">O Vincular a Gestión en Curso (Opcional)</label>
-                        <select id="modal-evt-gestion" class="form-input" style="padding-left: 16px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer;">
-                            ${gestionesOptions}
-                        </select>
+                        <input type="hidden" id="modal-evt-gestion" value="${escapeHtml(valGestionId)}">
+                        <div id="modal-evt-gestion-select" style="position: relative;">
+                            <button
+                                type="button"
+                                id="modal-evt-gestion-trigger"
+                                class="form-input"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                                style="width: 100%; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; text-align: left;"
+                            >
+                                <span id="modal-evt-gestion-label" style="color: ${selectedGestion ? 'var(--text-primary)' : 'var(--text-muted)'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(initialGestionLabel)}</span>
+                                <i data-lucide="chevron-down" style="width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0;"></i>
+                            </button>
+                            <div id="modal-evt-gestion-dropdown" class="crm-combo-dropdown" style="display: none; max-height: none; overflow: visible;">
+                                <div style="position: relative; margin-bottom: 6px;">
+                                    <input
+                                        type="text"
+                                        id="modal-evt-gestion-search"
+                                        class="form-input"
+                                        placeholder="Buscar por DNI, nombre o apellido..."
+                                        autocomplete="off"
+                                        style="height: 36px; margin: 0; padding: 6px 10px 6px 32px; font-size: 13px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);"
+                                    >
+                                    <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; display: flex;">
+                                        <i data-lucide="search" style="width: 14px; height: 14px;"></i>
+                                    </span>
+                                </div>
+                                <div id="modal-evt-gestion-options" role="listbox" style="display: flex; flex-direction: column; gap: 2px;"></div>
+                                <div id="modal-evt-gestion-footer" style="display: none; padding: 6px 10px 2px; margin-top: 4px; border-top: 1px solid var(--border-color); font-size: 11px; color: var(--text-muted);"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="form-group">
@@ -773,11 +814,122 @@ export async function render(container) {
             cancelButtonText: 'Cancelar',
             confirmButtonColor: 'var(--primary)',
             cancelButtonColor: 'var(--border-color)',
-            didOpen: () => {
-                if (window.lucide) window.lucide.createIcons();
+            didOpen: (popup) => {
+                if (window.lucide) window.lucide.createIcons({ node: popup });
                 const searchInput = document.getElementById('modal-evt-persona-search');
                 const suggestionsBox = document.getElementById('modal-evt-persona-suggestions');
                 const hiddenInput = document.getElementById('modal-evt-persona-id');
+
+                // Searchable Gestión select (max 5 visible results)
+                const gestionSelectWrap = document.getElementById('modal-evt-gestion-select');
+                const gestionTrigger = document.getElementById('modal-evt-gestion-trigger');
+                const gestionLabel = document.getElementById('modal-evt-gestion-label');
+                const gestionDropdown = document.getElementById('modal-evt-gestion-dropdown');
+                const gestionSearch = document.getElementById('modal-evt-gestion-search');
+                const gestionOptionsEl = document.getElementById('modal-evt-gestion-options');
+                const gestionFooterEl = document.getElementById('modal-evt-gestion-footer');
+                const gestionHidden = document.getElementById('modal-evt-gestion');
+
+                const closeGestionDropdown = () => {
+                    if (!gestionDropdown || !gestionTrigger) return;
+                    gestionDropdown.style.display = 'none';
+                    gestionTrigger.setAttribute('aria-expanded', 'false');
+                };
+
+                const renderGestionOptions = (query = '') => {
+                    if (!gestionOptionsEl || !gestionFooterEl) return;
+                    const matches = filterGestiones(query);
+                    const visible = matches.slice(0, MAX_VISIBLE_GESTIONES);
+                    gestionOptionsEl.innerHTML = '';
+
+                    if (!query.trim()) {
+                        const clearItem = document.createElement('div');
+                        const isNoneSelected = !gestionHidden.value;
+                        clearItem.className = `crm-combo-item${isNoneSelected ? ' active' : ''}`;
+                        clearItem.setAttribute('role', 'option');
+                        clearItem.setAttribute('aria-selected', isNoneSelected ? 'true' : 'false');
+                        clearItem.innerHTML = `<div style="font-size: 12px; color: var(--text-muted);">-- No asociar a ninguna gestión --</div>`;
+                        clearItem.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            gestionHidden.value = '';
+                            gestionLabel.textContent = '-- No asociar a ninguna gestión --';
+                            gestionLabel.style.color = 'var(--text-muted)';
+                            closeGestionDropdown();
+                        });
+                        gestionOptionsEl.appendChild(clearItem);
+                    }
+
+                    if (visible.length === 0) {
+                        const emptyDiv = document.createElement('div');
+                        emptyDiv.style.cssText = 'padding: 10px 12px; font-size: 13px; color: var(--text-muted); text-align: center;';
+                        emptyDiv.textContent = 'No se encontraron gestiones.';
+                        gestionOptionsEl.appendChild(emptyDiv);
+                        gestionFooterEl.style.display = 'none';
+                        return;
+                    }
+
+                    visible.forEach((g) => {
+                        const item = document.createElement('div');
+                        const isSelected = String(gestionHidden.value) === String(g.id);
+                        item.className = `crm-combo-item${isSelected ? ' active' : ''}`;
+                        item.setAttribute('role', 'option');
+                        item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                        item.innerHTML = `
+                            <div style="min-width: 0;">
+                                <div style="font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    ${escapeHtml(g.persona_apellido)}, ${escapeHtml(g.persona_nombre)}
+                                </div>
+                                <div style="font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    DNI: ${escapeHtml(g.persona_dni)} · ${escapeHtml(g.tipo_nombre)}
+                                </div>
+                            </div>
+                        `;
+                        item.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            gestionHidden.value = g.id;
+                            gestionLabel.textContent = formatGestionLabel(g);
+                            gestionLabel.style.color = 'var(--text-primary)';
+                            closeGestionDropdown();
+                        });
+                        gestionOptionsEl.appendChild(item);
+                    });
+
+                    if (matches.length > MAX_VISIBLE_GESTIONES) {
+                        gestionFooterEl.textContent = `Mostrando ${MAX_VISIBLE_GESTIONES} de ${matches.length} gestiones. Use el buscador para filtrar.`;
+                        gestionFooterEl.style.display = 'block';
+                    } else {
+                        gestionFooterEl.style.display = 'none';
+                    }
+                };
+
+                if (gestionTrigger && gestionDropdown && gestionSearch) {
+                    gestionTrigger.addEventListener('click', () => {
+                        if (gestionDropdown.style.display === 'none') {
+                            renderGestionOptions(gestionSearch.value);
+                            gestionDropdown.style.display = 'block';
+                            gestionTrigger.setAttribute('aria-expanded', 'true');
+                            gestionSearch.focus();
+                        } else {
+                            closeGestionDropdown();
+                        }
+                    });
+
+                    gestionSearch.addEventListener('input', () => {
+                        renderGestionOptions(gestionSearch.value);
+                    });
+
+                    gestionSearch.addEventListener('keydown', (e) => {
+                        if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            closeGestionDropdown();
+                            gestionTrigger.focus();
+                        } else if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }
+                    });
+                }
 
                 if (searchInput && suggestionsBox && hiddenInput) {
                     let timeout = null;
@@ -841,12 +993,23 @@ export async function render(container) {
                         suggestionsBox.style.display = 'block';
                     }
 
-                    // Close suggestions when clicking outside
-                    document.addEventListener('click', (e) => {
-                        if (e.target !== searchInput && e.target !== suggestionsBox) {
-                            suggestionsBox.style.display = 'none';
-                        }
-                    });
+                    // Close suggestions and gestión dropdown when clicking outside
+                }
+
+                outsideClickHandler = (e) => {
+                    if (suggestionsBox && searchInput && e.target !== searchInput && !suggestionsBox.contains(e.target)) {
+                        suggestionsBox.style.display = 'none';
+                    }
+                    if (gestionSelectWrap && !gestionSelectWrap.contains(e.target)) {
+                        closeGestionDropdown();
+                    }
+                };
+                document.addEventListener('mousedown', outsideClickHandler);
+            },
+            willClose: () => {
+                if (outsideClickHandler) {
+                    document.removeEventListener('mousedown', outsideClickHandler);
+                    outsideClickHandler = null;
                 }
             },
             preConfirm: () => {
