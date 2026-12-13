@@ -54,21 +54,21 @@
 
 ## Bloque 3 — Dashboard y Reportes por Rango de Fechas (Tiempo Real vs. Histórico)
 
-- [ ] **DASH-01: Agregar filtro `fecha_desde` y `fecha_hasta` a `obtenerEstadisticasDashboard()`**
+- [x] **DASH-01: Agregar filtro `fecha_desde` y `fecha_hasta` a `obtenerEstadisticasDashboard()`**
   - **Archivo**: [SocialController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php#L594-L688)
   - **Problema**: El endpoint `/api/social/dashboard-kpis` calcula totales globales sin filtro temporal.
   - **Fix**:
     1. Recibir `fecha_desde`, `fecha_hasta` (opcionales) y `padron_id` (opcional) por query params, validando formato `YYYY-MM-DD`.
     2. Filtrar métricas de actividad territorial por el rango elegido: `gestiones.fecha_gestion`, `visitas.fecha_visita`, `entregas_beneficios.fecha_entrega` y `asistidos` únicos dentro del período.
 
-- [ ] **DASH-02: Resolver ubicación electoral al padrón vigente en `fecha_hasta` (regla sin duplicación)**
+- [x] **DASH-02: Resolver ubicación electoral al padrón vigente en `fecha_hasta` (regla sin duplicación)**
   - **Archivo**: [SocialController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php)
   - **Problema**: En rangos largos que atraviesan un cambio de padrón (ej. `2025 -> hoy`), si se agrupa por la escuela del momento de cada gestión, una persona que cambió de escuela aparece sumada en dos escuelas a la vez.
   - **Fix**:
     1. Implementar regla explícita: **`fecha_desde` – `fecha_hasta` filtra las acciones** (gestiones/visitas), y **`fecha_hasta` (o `padron_id`) define la foto electoral** desde `persona_padron_historial` (`vigente_desde <= fecha_hasta AND (vigente_hasta IS NULL OR vigente_hasta >= fecha_hasta)`).
     2. Si `fecha_hasta` es hoy (o no se especifica rango), usar el padrón vigente actual; si el rango cierra en una fecha pasada (ej. `2025-12-31`), reconstruir circuitos, escuelas, mesas y bajas tal como estaban en esa fecha.
 
-- [ ] **DASH-03: Nuevos KPIs de campaña y cruce contra padrón vigente**
+- [x] **DASH-03: Nuevos KPIs de campaña y cruce contra padrón vigente**
   - **Archivo**: [SocialController.php](file:///d:/XAMPP/htdocs/crm_territorial/src/Modules/Social/Infrastructure/SocialController.php)
   - **Fix**: Incorporar en la respuesta de `dashboard-kpis` métricas concretas para medir cómo está parado el postulante:
     1. **Votantes alcanzados vigentes**: personas únicas con gestiones/visitas/beneficios en el período que están `activo` en el padrón de referencia.
@@ -76,7 +76,7 @@
     3. **Votantes nuevos sin cobertura**: electores `activo` del padrón vigente sin gestiones/visitas registradas.
     4. **Movilidad entre padrones**: cantidad de personas asistidas que cambiaron de circuito/escuela/mesa respecto al padrón anterior.
 
-- [ ] **DASH-04: Controles de rango de fechas y padrón de referencia en `dashboard.js`**
+- [x] **DASH-04: Controles de rango de fechas y padrón de referencia en `dashboard.js`**
   - **Archivo**: [dashboard.js](file:///d:/XAMPP/htdocs/crm_territorial/public/js/views/dashboard.js)
   - **Fix**:
     1. Agregar selector de rango de fechas con presets rápidos (*Últimos 30 días*, *Este año*, *Desde padrón anterior*, *Todo el histórico*, *Personalizado*) y selector opcional de *Padrón / Elección de referencia*.
