@@ -5,6 +5,7 @@ import { toast } from '../components/toast.js';
 import { Pagination } from '../components/pagination.js';
 
 import { apiBase } from '../config.js';
+import { escapeHtml } from '../utils/escape.js';
 
 function canManageConfig(userObj = store.getState().user) {
     if (!userObj) return false;
@@ -42,6 +43,9 @@ export async function render(container) {
                     </button>
                     <button class="tab-btn" id="tab-btn-roles" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
                         <i data-lucide="shield" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Roles y Permisos
+                    </button>
+                    <button class="tab-btn" id="tab-btn-escuelas" style="padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-secondary); font-weight: 500; font-family: 'Outfit'; cursor: pointer; font-size: 14px;">
+                        <i data-lucide="map-pin" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle; margin-right: 6px;"></i>Escuelas
                     </button>
                 </div>
 
@@ -150,6 +154,44 @@ export async function render(container) {
                         <div id="roles-pagination"></div>
                     </div>
                 </div>
+
+                <!-- Tab: Escuelas -->
+                <div id="tab-content-escuelas" class="tab-content" style="display: none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px;">
+                        <div class="input-container" style="flex: 1; min-width: 240px; max-width: 420px;">
+                            <input type="text" id="escuelas-search" class="form-input" placeholder="Buscar escuela por nombre, dirección o localidad..." style="margin: 0;">
+                            <span class="input-icon"><i data-lucide="search"></i></span>
+                        </div>
+                        ${canManageConfig(user) ? `
+                        <button id="btn-add-escuela" class="btn btn-primary" style="display: flex; align-items: center; gap: 8px;">
+                            <i data-lucide="map-pin-plus" style="width: 16px; height: 16px;"></i>
+                            <span>Nueva Escuela</span>
+                        </button>
+                        ` : ''}
+                    </div>
+                    <div class="glass-card" style="padding: 0; overflow: hidden;">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 13px; text-transform: uppercase; background: rgba(0,0,0,0.1);">
+                                    <th style="padding: 16px;">Escuela / Dirección</th>
+                                    <th style="padding: 16px;">Localidad</th>
+                                    <th style="padding: 16px;">Ubicación (Lat / Lng)</th>
+                                    <th style="padding: 16px; text-align: center; width: 110px;">Estado</th>
+                                    <th style="padding: 16px; text-align: center; width: 130px;">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="escuelas-table-body" style="font-size: 14px;">
+                                <tr>
+                                    <td colspan="5" style="padding: 32px; text-align: center; color: var(--text-muted);">
+                                        <div class="btn-spinner" style="margin: 0 auto 12px auto; border-top-color: var(--primary);"></div>
+                                        Cargando escuelas...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div id="escuelas-pagination"></div>
+                    </div>
+                </div>
             </main>
     `;
 
@@ -178,6 +220,12 @@ export async function render(container) {
             onChange: () => renderRolesTable(allRoles)
         });
     }
+    escuelasPagination = new Pagination({
+        containerId: 'escuelas-pagination',
+        defaultSize: 10,
+        pageSizeOptions: [10, 20, 50, 100],
+        onChange: () => renderEscuelasTable(getFilteredEscuelas())
+    });
 
     // Cache roles and sedes lists globally to populate select dropdowns efficiently
     let loadedRoles = [];
@@ -1334,11 +1382,22 @@ export async function render(container) {
     }
 
     loadTiposAsistencia();
-
+    loadEscuelas();
 
     // Add button click listeners
     const btnAddTipo = document.getElementById('btn-add-tipo');
     if (btnAddTipo) btnAddTipo.addEventListener('click', handleCreateModal);
+
+    const btnAddEscuela = document.getElementById('btn-add-escuela');
+    if (btnAddEscuela) btnAddEscuela.addEventListener('click', () => handleEscuelaModal(null));
+
+    const escuelasSearchInput = document.getElementById('escuelas-search');
+    if (escuelasSearchInput) {
+        escuelasSearchInput.addEventListener('input', () => {
+            if (escuelasPagination) escuelasPagination.reset();
+            renderEscuelasTable(getFilteredEscuelas());
+        });
+    }
 
 }
 
@@ -1381,8 +1440,355 @@ let tiposPagination = null;
 let allTipos = [];
 let usuariosPagination = null;
 let rolesPagination = null;
+let escuelasPagination = null;
 let allUsuarios = [];
 let allRoles = [];
+let allEscuelas = [];
+
+function getFilteredEscuelas() {
+    const query = (document.getElementById('escuelas-search')?.value || '').trim().toLowerCase();
+    if (!query) return allEscuelas;
+    return allEscuelas.filter(e =>
+        (e.nombre || '').toLowerCase().includes(query) ||
+        (e.direccion || '').toLowerCase().includes(query) ||
+        (e.localidad || '').toLowerCase().includes(query)
+    );
+}
+
+async function loadEscuelas() {
+    const tbody = document.getElementById('escuelas-table-body');
+    if (!tbody) return;
+
+    try {
+        const res = await fetch(`${apiBase}/territory/escuelas-admin`);
+        const json = await res.json();
+
+        if (json.success && Array.isArray(json.data)) {
+            allEscuelas = json.data;
+            if (escuelasPagination) escuelasPagination.reset();
+            renderEscuelasTable(getFilteredEscuelas());
+        } else {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 24px; color: var(--danger);">${escapeHtml(json.error || 'Error al cargar escuelas.')}</td></tr>`;
+        }
+    } catch (err) {
+        console.error('Error fetching escuelas:', err);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 24px; color: var(--danger);">Error de conexión.</td></tr>`;
+    }
+}
+
+function renderEscuelasTable(list) {
+    const tbody = document.getElementById('escuelas-table-body');
+    if (!tbody) return;
+
+    if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 24px; color: var(--text-muted);">No se encontraron escuelas registradas.</td></tr>`;
+        const pag = document.getElementById('escuelas-pagination');
+        if (pag) pag.innerHTML = '';
+        return;
+    }
+
+    escuelasPagination.setTotalItems(list.length);
+    const paginated = escuelasPagination.getCurrentPageData(list);
+    const canManage = canManageConfig();
+
+    tbody.innerHTML = '';
+    paginated.forEach(esc => {
+        const hasCoords = esc.latitud !== null && esc.latitud !== '' && esc.longitud !== null && esc.longitud !== '';
+        const coordsHtml = hasCoords
+            ? `<span style="font-family: monospace; font-size: 12px; color: var(--text-primary);">${escapeHtml(Number(esc.latitud).toFixed(6))}, ${escapeHtml(Number(esc.longitud).toFixed(6))}</span>`
+            : `<span style="background: rgba(245, 158, 11, 0.15); color: var(--warning); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px;">Sin geolocalizar</span>`;
+
+        const isActive = parseInt(esc.activa, 10) === 1;
+        const estadoBadge = isActive
+            ? `<span style="background: rgba(16, 185, 129, 0.15); color: var(--success); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px;">Activa</span>`
+            : `<span style="background: rgba(239, 68, 68, 0.15); color: var(--danger); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px;">Inactiva</span>`;
+
+        const actionsHtml = canManage
+            ? `
+                <div style="display:flex; justify-content:center; gap:8px;">
+                    <button class="btn-edit-escuela" data-id="${escapeHtml(esc.id)}" style="background:none; border:none; color:var(--warning); cursor:pointer; padding:4px;" title="Editar ubicación"><i data-lucide="edit-3" style="width:16px; height:16px;"></i></button>
+                    <button class="btn-delete-escuela" data-id="${escapeHtml(esc.id)}" style="background:none; border:none; color:var(--danger); cursor:pointer; padding:4px;" title="Eliminar escuela"><i data-lucide="trash-2" style="width:16px; height:16px;"></i></button>
+                </div>
+            `
+            : `
+                <div style="display:flex; justify-content:center; align-items:center; gap:6px; color:var(--text-muted);" title="Sin permisos para modificar escuelas">
+                    <i data-lucide="lock" style="width: 14px; height: 14px;"></i>
+                    <span style="font-size:11px;">Lectura</span>
+                </div>
+            `;
+
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid var(--border-color)';
+        tr.innerHTML = `
+            <td style="padding: 14px 16px;">
+                <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(esc.nombre)}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">${esc.direccion ? escapeHtml(esc.direccion) : 'Sin dirección cargada'}</div>
+            </td>
+            <td style="padding: 14px 16px; color: var(--text-secondary);">${escapeHtml(esc.localidad)}</td>
+            <td style="padding: 14px 16px;">${coordsHtml}</td>
+            <td style="padding: 14px 16px; text-align: center;">${estadoBadge}</td>
+            <td style="padding: 14px 16px; text-align: center;">${actionsHtml}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    if (window.lucide) window.lucide.createIcons({ node: tbody });
+    escuelasPagination.render(list.length);
+
+    tbody.querySelectorAll('.btn-edit-escuela').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id = parseInt(btn.getAttribute('data-id'), 10);
+            const found = allEscuelas.find(e => parseInt(e.id, 10) === id);
+            if (found) handleEscuelaModal(found);
+        });
+    });
+
+    tbody.querySelectorAll('.btn-delete-escuela').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id = parseInt(btn.getAttribute('data-id'), 10);
+            const found = allEscuelas.find(e => parseInt(e.id, 10) === id);
+            if (found) handleDeleteEscuela(found);
+        });
+    });
+}
+
+function handleEscuelaModal(escuela = null) {
+    if (!window.Swal) return;
+
+    const isEdit = escuela !== null;
+    const defaultLat = -26.8241;
+    const defaultLng = -65.2222;
+    let pickerMap = null;
+    let pickerMarker = null;
+
+    window.Swal.fire({
+        title: isEdit ? 'Editar Escuela' : 'Nueva Escuela',
+        width: '620px',
+        background: 'var(--bg-card)',
+        color: 'var(--text-primary)',
+        html: `
+            <div style="text-align: left; display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+                <div class="form-group" style="margin: 0;">
+                    <label class="form-label" style="color: var(--text-secondary);">Nombre de la Escuela *</label>
+                    <input type="text" id="modal-esc-nombre" class="form-input" style="padding-left: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" placeholder="Ej: Escuela Técnica Nº 1">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="color: var(--text-secondary);">Localidad *</label>
+                        <input type="text" id="modal-esc-localidad" class="form-input" style="padding-left: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" placeholder="Ej: San Miguel de Tucumán">
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="color: var(--text-secondary);">Dirección</label>
+                        <input type="text" id="modal-esc-direccion" class="form-input" style="padding-left: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" placeholder="Ej: Av. Sarmiento 450">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="color: var(--text-secondary);">Latitud</label>
+                        <input type="text" id="modal-esc-lat" class="form-input" style="padding-left: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" placeholder="-26.824100">
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                        <label class="form-label" style="color: var(--text-secondary);">Longitud</label>
+                        <input type="text" id="modal-esc-lng" class="form-input" style="padding-left: 14px; background: var(--bg-surface); border: 1px solid var(--border-color); color: var(--text-primary);" placeholder="-65.222200">
+                    </div>
+                </div>
+                <div>
+                    <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">
+                        Hacé clic en el mapa o arrastrá el pin para marcar la ubicación exacta (también podés pegar "lat, lng" desde Google Maps).
+                    </div>
+                    <div id="modal-esc-map" style="width: 100%; height: 240px; border-radius: 10px; border: 1px solid var(--border-color); overflow: hidden; z-index: 1;"></div>
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); cursor: pointer; user-select: none;">
+                    <input type="checkbox" id="modal-esc-activa" style="width: 16px; height: 16px; cursor: pointer;">
+                    <span>Escuela activa (visible en el mapa de Territorio)</span>
+                </label>
+            </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: isEdit ? 'Guardar Cambios' : 'Crear Escuela',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: 'hsl(var(--primary-h), var(--primary-s), var(--primary-l))',
+        cancelButtonColor: 'var(--border-color)',
+        didOpen: () => {
+            const nombreEl = document.getElementById('modal-esc-nombre');
+            const locEl = document.getElementById('modal-esc-localidad');
+            const dirEl = document.getElementById('modal-esc-direccion');
+            const latEl = document.getElementById('modal-esc-lat');
+            const lngEl = document.getElementById('modal-esc-lng');
+            const activaEl = document.getElementById('modal-esc-activa');
+
+            nombreEl.value = isEdit ? (escuela.nombre || '') : '';
+            locEl.value = isEdit ? (escuela.localidad || '') : '';
+            dirEl.value = isEdit ? (escuela.direccion || '') : '';
+            latEl.value = (isEdit && escuela.latitud !== null && escuela.latitud !== '') ? String(escuela.latitud) : '';
+            lngEl.value = (isEdit && escuela.longitud !== null && escuela.longitud !== '') ? String(escuela.longitud) : '';
+            activaEl.checked = isEdit ? (parseInt(escuela.activa, 10) === 1) : true;
+
+            const hasInitial = latEl.value !== '' && lngEl.value !== '' && !Number.isNaN(Number(latEl.value)) && !Number.isNaN(Number(lngEl.value));
+            const startLat = hasInitial ? Number(latEl.value) : defaultLat;
+            const startLng = hasInitial ? Number(lngEl.value) : defaultLng;
+
+            if (window.L) {
+                const mapEl = document.getElementById('modal-esc-map');
+                pickerMap = window.L.map(mapEl).setView([startLat, startLng], hasInitial ? 16 : 12);
+                window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(pickerMap);
+
+                const placePin = (lat, lng, center = false) => {
+                    const fLat = Number(lat);
+                    const fLng = Number(lng);
+                    if (Number.isNaN(fLat) || Number.isNaN(fLng)) return;
+                    if (!pickerMarker) {
+                        pickerMarker = window.L.marker([fLat, fLng], { draggable: true }).addTo(pickerMap);
+                        pickerMarker.on('dragend', () => {
+                            const pos = pickerMarker.getLatLng();
+                            latEl.value = pos.lat.toFixed(6);
+                            lngEl.value = pos.lng.toFixed(6);
+                        });
+                    } else {
+                        pickerMarker.setLatLng([fLat, fLng]);
+                    }
+                    if (center) {
+                        pickerMap.setView([fLat, fLng], Math.max(pickerMap.getZoom(), 15));
+                    }
+                };
+
+                if (hasInitial) {
+                    placePin(startLat, startLng, false);
+                }
+
+                pickerMap.on('click', (e) => {
+                    latEl.value = e.latlng.lat.toFixed(6);
+                    lngEl.value = e.latlng.lng.toFixed(6);
+                    placePin(e.latlng.lat, e.latlng.lng, false);
+                });
+
+                const syncFromInputs = () => {
+                    // Allow pasting "lat, lng" from Google Maps into the latitude field
+                    if (latEl.value.includes(',')) {
+                        const parts = latEl.value.split(',').map(s => s.trim());
+                        if (parts.length === 2 && !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]))) {
+                            latEl.value = parts[0];
+                            lngEl.value = parts[1];
+                        }
+                    }
+                    const latVal = parseFloat(latEl.value);
+                    const lngVal = parseFloat(lngEl.value);
+                    if (!Number.isNaN(latVal) && !Number.isNaN(lngVal) && latVal >= -90 && latVal <= 90 && lngVal >= -180 && lngVal <= 180) {
+                        placePin(latVal, lngVal, true);
+                    }
+                };
+
+                latEl.addEventListener('change', syncFromInputs);
+                lngEl.addEventListener('change', syncFromInputs);
+                latEl.addEventListener('paste', () => setTimeout(syncFromInputs, 0));
+
+                setTimeout(() => {
+                    if (pickerMap) pickerMap.invalidateSize();
+                }, 150);
+            }
+        },
+        willClose: () => {
+            if (pickerMap) {
+                pickerMap.remove();
+                pickerMap = null;
+                pickerMarker = null;
+            }
+        },
+        preConfirm: () => {
+            const nombre = document.getElementById('modal-esc-nombre').value.trim();
+            const localidad = document.getElementById('modal-esc-localidad').value.trim();
+            const direccion = document.getElementById('modal-esc-direccion').value.trim();
+            const latitud = document.getElementById('modal-esc-lat').value.trim();
+            const longitud = document.getElementById('modal-esc-lng').value.trim();
+            const activa = document.getElementById('modal-esc-activa').checked ? 1 : 0;
+
+            if (!nombre || !localidad) {
+                window.Swal.showValidationMessage('El nombre y la localidad son obligatorios.');
+                return false;
+            }
+            if ((latitud !== '' && longitud === '') || (latitud === '' && longitud !== '')) {
+                window.Swal.showValidationMessage('Ingresá tanto latitud como longitud (o dejá ambas vacías).');
+                return false;
+            }
+            if (latitud !== '' && longitud !== '') {
+                const nLat = Number(latitud);
+                const nLng = Number(longitud);
+                if (Number.isNaN(nLat) || Number.isNaN(nLng) || nLat < -90 || nLat > 90 || nLng < -180 || nLng > 180) {
+                    window.Swal.showValidationMessage('Coordenadas inválidas (Latitud -90..90, Longitud -180..180).');
+                    return false;
+                }
+            }
+            return { nombre, localidad, direccion, latitud, longitud, activa };
+        }
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        const payload = result.value;
+        const url = isEdit
+            ? `${apiBase}/territory/escuelas/${escuela.id}`
+            : `${apiBase}/territory/escuelas`;
+
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify(payload)
+            });
+            const json = await res.json();
+            if (json.success) {
+                toast.success(isEdit ? 'Escuela actualizada' : 'Escuela creada', json.message || 'Cambios guardados.');
+                loadEscuelas();
+            } else {
+                toast.error('Error', json.error || 'No se pudo guardar la escuela.');
+            }
+        } catch (err) {
+            console.error(err);
+            toast.error('Error de red', 'No se pudo procesar la solicitud.');
+        }
+    });
+}
+
+function handleDeleteEscuela(escuela) {
+    if (!window.Swal) return;
+
+    window.Swal.fire({
+        title: '¿Eliminar Escuela?',
+        text: `Vas a eliminar "${escuela.nombre}" (${escuela.localidad}). Ya no aparecerá en el mapa de Territorio.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Eliminar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: 'var(--danger)',
+        cancelButtonColor: 'var(--border-color)',
+        background: 'var(--bg-card)',
+        color: 'var(--text-primary)'
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        try {
+            const res = await fetch(`${apiBase}/territory/escuelas/${escuela.id}`, {
+                method: 'DELETE',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+            const json = await res.json();
+            if (json.success) {
+                toast.success('Eliminada', 'La escuela fue eliminada correctamente.');
+                loadEscuelas();
+            } else {
+                toast.error('Error', json.error || 'No se pudo eliminar la escuela.');
+            }
+        } catch (err) {
+            console.error(err);
+            toast.error('Error de red', 'No se pudo procesar la solicitud.');
+        }
+    });
+}
 
 
 // Fetch kinds of gestiones
