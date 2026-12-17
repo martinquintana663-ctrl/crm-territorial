@@ -354,9 +354,22 @@ export async function render(container) {
     async function handleRegisterUserModal() {
         if (!window.Swal) return;
 
+        try {
+            const resRoles = await fetch(`${apiBase}/tenant/roles`);
+            const jsonRoles = await resRoles.json();
+            if (jsonRoles.success && jsonRoles.data) {
+                loadedRoles = jsonRoles.data;
+            }
+        } catch (err) {
+            console.error('Error refreshing roles for register modal:', err);
+        }
+
         // Filter out SuperAdmin (rol_id = 1) from the dropdown
         const filteredRoles = loadedRoles.filter(r => parseInt(r.id) !== 1);
         let roleOptionsHtml = filteredRoles.map(r => `<option value="${r.id}" ${parseInt(r.id) === 4 ? 'selected' : ''}>${r.nombre}</option>`).join('');
+        if (filteredRoles.length === 0) {
+            roleOptionsHtml = `<option value="">Sin roles disponibles</option>`;
+        }
 
         // Populate Sedes Options dynamically, default selecting the administrator's own sede
         let sedeOptionsHtml = loadedSedes.map(s => {
@@ -481,12 +494,22 @@ export async function render(container) {
         if (!window.Swal) return;
 
         try {
-            const res = await fetch(`${apiBase}/tenant/usuarios/${id}`);
-            const json = await res.json();
+            const [res, resRoles] = await Promise.all([
+                fetch(`${apiBase}/tenant/usuarios/${id}`),
+                fetch(`${apiBase}/tenant/roles`)
+            ]);
+            const [json, jsonRoles] = await Promise.all([
+                res.json(),
+                resRoles.json()
+            ]);
 
             if (!json.success || !json.data) {
                 toast.error('Error', json.error || 'No se pudo obtener el detalle del usuario.');
                 return;
+            }
+
+            if (jsonRoles.success && jsonRoles.data) {
+                loadedRoles = jsonRoles.data;
             }
 
             const u = json.data;
@@ -494,6 +517,9 @@ export async function render(container) {
             // Filter out SuperAdmin (rol_id = 1) from the dropdown
             const filteredRoles = loadedRoles.filter(r => parseInt(r.id) !== 1);
             let roleOptionsHtml = filteredRoles.map(r => `<option value="${r.id}" ${parseInt(r.id) === parseInt(u.rol_id) ? 'selected' : ''}>${r.nombre}</option>`).join('');
+            if (filteredRoles.length === 0) {
+                roleOptionsHtml = `<option value="">Sin roles disponibles</option>`;
+            }
 
             // Populate Sedes Options dynamically, default selecting the user's current sede
             let sedeOptionsHtml = loadedSedes.map(s => {
@@ -889,6 +915,7 @@ export async function render(container) {
             const json = await res.json();
 
             if (json.success && json.data) {
+                loadedRoles = json.data;
                 allRoles = json.data.filter(r => parseInt(r.id, 10) !== 1);
                 if (rolesPagination) rolesPagination.reset();
                 renderRolesTable(allRoles);
