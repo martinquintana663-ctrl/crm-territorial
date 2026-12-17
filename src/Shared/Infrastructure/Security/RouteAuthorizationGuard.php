@@ -50,6 +50,10 @@ class RouteAuthorizationGuard
         'App\Modules\Territory\Infrastructure\TerritoryController::crearDomicilio' => ['permission' => 'personas.crear', 'any_modules' => ['personas', 'territorio']],
         'App\Modules\Territory\Infrastructure\TerritoryController::obtenerGeolocalizados' => ['permission' => 'personas.ver', 'module' => 'territorio'],
         'App\Modules\Territory\Infrastructure\TerritoryController::obtenerEscuelas' => ['permission' => 'personas.ver', 'module' => 'territorio'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::listarEscuelasAdmin' => ['any_permissions' => ['configuracion.gestionar', 'personas.ver'], 'any_modules' => ['configuracion', 'territorio']],
+        'App\Modules\Territory\Infrastructure\TerritoryController::crearEscuela' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::actualizarEscuela' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
+        'App\Modules\Territory\Infrastructure\TerritoryController::eliminarEscuela' => ['permission' => 'configuracion.gestionar', 'module' => 'configuracion'],
         'App\Modules\Territory\Infrastructure\TerritoryController::listarTiposVisita' => ['permission' => 'personas.ver', 'any_modules' => ['personas', 'territorio']],
 
         // C. Social — Personas, Punteros, Familias, Stats
