@@ -13,6 +13,7 @@ let selectedPersonaId = null;
 let activeBarrioId = null;
 let personasPagination = null;
 let personasLoadSeq = 0;
+let personaFormMap = null;
 
 export async function render(container) {
     const { user } = store.getState();
@@ -52,6 +53,10 @@ function renderStructure(container, user) {
 }
 
 function navigateSubView(view, id = null) {
+    if (personaFormMap) {
+        personaFormMap.remove();
+        personaFormMap = null;
+    }
     currentSubView = view;
     selectedPersonaId = id;
     const workspace = document.getElementById('social-workspace');
@@ -555,20 +560,27 @@ function renderForm(target, id = null) {
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                        <div class="form-group">
+                        <div class="form-group" style="margin: 0;">
                             <label for="form-latitud" class="form-label">Latitud</label>
                             <div class="input-container">
-                                <input type="number" step="any" id="form-latitud" class="form-input" placeholder="-26.8">
+                                <input type="text" inputmode="decimal" id="form-latitud" class="form-input" placeholder="-26.824100">
                                 <span class="input-icon"><i data-lucide="map"></i></span>
                             </div>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" style="margin: 0;">
                             <label for="form-longitud" class="form-label">Longitud</label>
                             <div class="input-container">
-                                <input type="number" step="any" id="form-longitud" class="form-input" placeholder="-65.2">
+                                <input type="text" inputmode="decimal" id="form-longitud" class="form-input" placeholder="-65.222200">
                                 <span class="input-icon"><i data-lucide="map"></i></span>
                             </div>
                         </div>
+                    </div>
+
+                    <div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">
+                            Hacé clic en el mapa o arrastrá el pin para marcar la ubicación exacta (también podés pegar "lat, lng" desde Google Maps).
+                        </div>
+                        <div id="form-persona-map" style="width: 100%; height: 260px; border-radius: 10px; border: 1px solid var(--border-color); overflow: hidden; z-index: 1;"></div>
                     </div>
 
                     <div style="display: flex; gap: 16px; margin-top: auto; padding-top: 16px;">
@@ -605,6 +617,7 @@ function renderForm(target, id = null) {
     document.getElementById('form-crear-barrio').addEventListener('click', handleCrearBarrioModal);
  
     setupFormAutocomplete();
+    const mapPicker = setupPersonaFormMapPicker();
 
     if (isEdit) {
         const inputs = target.querySelectorAll('.form-input, input[type="checkbox"], button[type="submit"]');
@@ -647,6 +660,9 @@ function renderForm(target, id = null) {
                     document.getElementById('form-localidad').value = p.localidad || '';
                     document.getElementById('form-latitud').value = p.latitud || '';
                     document.getElementById('form-longitud').value = p.longitud || '';
+                    if (mapPicker) {
+                        mapPicker.syncFromCoords(p.latitud, p.longitud);
+                    }
                 } else {
                     toast.error('Error', 'No se pudieron cargar los datos del ciudadano.');
                     navigateSubView('list');
@@ -672,6 +688,87 @@ function renderForm(target, id = null) {
             punteroGroup.style.display = 'block';
         }
     });
+}
+
+function setupPersonaFormMapPicker() {
+    const mapEl = document.getElementById('form-persona-map');
+    const latEl = document.getElementById('form-latitud');
+    const lngEl = document.getElementById('form-longitud');
+    if (!mapEl || !latEl || !lngEl || !window.L) return null;
+
+    if (personaFormMap) {
+        personaFormMap.remove();
+        personaFormMap = null;
+    }
+
+    const defaultLat = -26.8241;
+    const defaultLng = -65.2222;
+    let marker = null;
+
+    personaFormMap = window.L.map(mapEl).setView([defaultLat, defaultLng], 12);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(personaFormMap);
+
+    const placePin = (lat, lng, center = false) => {
+        const fLat = Number(lat);
+        const fLng = Number(lng);
+        if (Number.isNaN(fLat) || Number.isNaN(fLng)) return;
+        if (!marker) {
+            marker = window.L.marker([fLat, fLng], { draggable: true }).addTo(personaFormMap);
+            marker.on('dragend', () => {
+                const pos = marker.getLatLng();
+                latEl.value = pos.lat.toFixed(6);
+                lngEl.value = pos.lng.toFixed(6);
+            });
+        } else {
+            marker.setLatLng([fLat, fLng]);
+        }
+        if (center) {
+            personaFormMap.setView([fLat, fLng], Math.max(personaFormMap.getZoom(), 16));
+        }
+    };
+
+    personaFormMap.on('click', (e) => {
+        latEl.value = e.latlng.lat.toFixed(6);
+        lngEl.value = e.latlng.lng.toFixed(6);
+        placePin(e.latlng.lat, e.latlng.lng, false);
+    });
+
+    const syncFromInputs = () => {
+        if (latEl.value.includes(',')) {
+            const parts = latEl.value.split(',').map(s => s.trim());
+            if (parts.length === 2 && !Number.isNaN(Number(parts[0])) && !Number.isNaN(Number(parts[1]))) {
+                latEl.value = parts[0];
+                lngEl.value = parts[1];
+            }
+        }
+        const latVal = parseFloat(latEl.value);
+        const lngVal = parseFloat(lngEl.value);
+        if (!Number.isNaN(latVal) && !Number.isNaN(lngVal) && latVal >= -90 && latVal <= 90 && lngVal >= -180 && lngVal <= 180) {
+            placePin(latVal, lngVal, true);
+        }
+    };
+
+    latEl.addEventListener('change', syncFromInputs);
+    lngEl.addEventListener('change', syncFromInputs);
+    latEl.addEventListener('paste', () => setTimeout(syncFromInputs, 0));
+
+    setTimeout(() => {
+        if (personaFormMap) personaFormMap.invalidateSize();
+    }, 150);
+
+    return {
+        syncFromCoords: (lat, lng) => {
+            if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '') return;
+            const nLat = Number(lat);
+            const nLng = Number(lng);
+            if (!Number.isNaN(nLat) && !Number.isNaN(nLng)) {
+                placePin(nLat, nLng, true);
+            }
+        }
+    };
 }
 
 function setupFormAutocomplete() {

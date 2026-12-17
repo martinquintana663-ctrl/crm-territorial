@@ -110,6 +110,10 @@ $dispatcher = FastRoute\simpleDispatcher(function(FastRoute\RouteCollector $r) {
     $r->addRoute('POST', '/api/territory/domicilios', ['App\Modules\Territory\Infrastructure\TerritoryController', 'crearDomicilio']);
     $r->addRoute('GET', '/api/territory/geolocalizados', ['App\Modules\Territory\Infrastructure\TerritoryController', 'obtenerGeolocalizados']);
     $r->addRoute('GET', '/api/territory/escuelas', ['App\Modules\Territory\Infrastructure\TerritoryController', 'obtenerEscuelas']);
+    $r->addRoute('GET', '/api/territory/escuelas-admin', ['App\Modules\Territory\Infrastructure\TerritoryController', 'listarEscuelasAdmin']);
+    $r->addRoute('POST', '/api/territory/escuelas', ['App\Modules\Territory\Infrastructure\TerritoryController', 'crearEscuela']);
+    $r->addRoute('POST', '/api/territory/escuelas/{id:\d+}', ['App\Modules\Territory\Infrastructure\TerritoryController', 'actualizarEscuela']);
+    $r->addRoute('DELETE', '/api/territory/escuelas/{id:\d+}', ['App\Modules\Territory\Infrastructure\TerritoryController', 'eliminarEscuela']);
     $r->addRoute('GET', '/api/territory/tipos-visita', ['App\Modules\Territory\Infrastructure\TerritoryController', 'listarTiposVisita']);
 
 

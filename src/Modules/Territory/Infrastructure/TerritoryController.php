@@ -10,10 +10,12 @@ use App\Shared\Infrastructure\Security\RateLimiter;
 class TerritoryController {
     private BarrioRepository $barrioRepository;
     private DomicilioRepository $domicilioRepository;
+    private EscuelaRepository $escuelaRepository;
 
     public function __construct() {
         $this->barrioRepository = new BarrioRepository();
         $this->domicilioRepository = new DomicilioRepository();
+        $this->escuelaRepository = new EscuelaRepository();
     }
 
     /**
@@ -336,6 +338,92 @@ class TerritoryController {
             $data = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
             $this->sendJson(['success' => true, 'data' => $data]);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
+        }
+    }
+
+    /**
+     * List all schools (including inactive or missing coordinates) for configuration CRUD.
+     */
+    public function listarEscuelasAdmin(): void {
+        $this->enforceAuth();
+        $search = isset($_GET['search']) ? trim((string)$_GET['search']) : null;
+
+        try {
+            $data = $this->escuelaRepository->listAll($search);
+            $this->sendJson(['success' => true, 'data' => $data]);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
+        }
+    }
+
+    /**
+     * Create a voting school with exact geolocation.
+     */
+    public function crearEscuela(): void {
+        $this->enforceAuth();
+
+        try {
+            $id = $this->escuelaRepository->create($_POST);
+            $nombre = trim((string)($_POST['nombre'] ?? ''));
+            AuditLogger::log('alta', "Creada escuela de votación ID $id ($nombre)");
+            $this->sendJson([
+                'success' => true,
+                'message' => 'Escuela creada correctamente.',
+                'data' => ['id' => $id]
+            ], 201);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 409);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
+        }
+    }
+
+    /**
+     * Update a voting school and its exact coordinates.
+     */
+    public function actualizarEscuela(int $id): void {
+        $this->enforceAuth();
+
+        try {
+            $this->escuelaRepository->update($id, $_POST);
+            $nombre = trim((string)($_POST['nombre'] ?? ''));
+            AuditLogger::log('modificacion', "Actualizada escuela de votación ID $id ($nombre)");
+            $this->sendJson([
+                'success' => true,
+                'message' => 'Escuela actualizada correctamente.'
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], 400);
+        } catch (\DomainException $e) {
+            $status = str_contains($e->getMessage(), 'no existe') ? 404 : 409;
+            $this->sendJson(['success' => false, 'error' => $e->getMessage()], $status);
+        } catch (\Throwable $e) {
+            $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
+        }
+    }
+
+    /**
+     * Delete a voting school.
+     */
+    public function eliminarEscuela(int $id): void {
+        $this->enforceAuth();
+
+        try {
+            $existing = $this->escuelaRepository->findById($id);
+            if (!$existing) {
+                $this->sendJson(['success' => false, 'error' => 'La escuela no existe o no pertenece a su organización.'], 404);
+                return;
+            }
+            $this->escuelaRepository->delete($id);
+            AuditLogger::log('baja', "Eliminada escuela de votación ID $id ({$existing['nombre']})");
+            $this->sendJson([
+                'success' => true,
+                'message' => 'Escuela eliminada correctamente.'
+            ]);
         } catch (\Throwable $e) {
             $this->sendJson(ErrorResponder::serverErrorPayload($e, 'TerritoryController'), 500);
         }
